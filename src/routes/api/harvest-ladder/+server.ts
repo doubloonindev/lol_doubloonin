@@ -1,112 +1,124 @@
-import { json } from '@sveltejs/kit';
+// src/routes/api/harvest-matches/+server.ts
+import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
+import { fetchRiot } from '../fetch-riot';
 
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY || !env.RIOT_API_KEY) {
-    throw new Error('Missing environment variables in .env');
+
+if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+    throw new Error('Missing Supabase environment variables in .env');
 }
 
 const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 
-// Helper to map platform routing to regional routing for the Account API
 function getRegionalRoute(region: string): string {
-    const americas = ['na1', 'br1', 'la1', 'la2'];
-    const asia = ['kr', 'jp1'];
-    const europe = ['eun1', 'euw1', 'tr1', 'ru'];
-
-    if (americas.includes(region)) return 'americas';
-    if (asia.includes(region)) return 'asia';
-    if (europe.includes(region)) return 'europe';
-    return 'americas'; // fallback
+    if (region === 'na1') return 'americas';
+    if (region === 'euw1') return 'europe';
+    if (region === 'kr') return 'asia';
+    return 'unknown';
 }
 
-// Standardized Riot Fetcher to keep code clean
-async function fetchRiot(url: string) {
-    const response = await fetch(url, {
-        headers: { 'X-Riot-Token': env.RIOT_API_KEY as string }
-    });
-    if (!response.ok) {
-        throw new Error(`Riot API Error: ${response.status} - ${response.statusText}`);
-    }
-    return response.json();
-}
-
-export async function GET({ request, url }) {
+export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
 
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Allow Google Cloud Scheduler to pass a region like ?region=na1
-    // If none provided, default to na1
-    const region = url.searchParams.get('region') || 'na1';
-    const regional = getRegionalRoute(region);
-
     try {
-        console.log(`🚀 Harvesting Challenger Ladder for ${region}...`);
-
-        // 1. Fetch the Challenger Ladder
-        const leagueUrl = `https://${region}.api.riotgames.com/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5`;
-        const leagueData = await fetchRiot(leagueUrl);
-
-        // 2. Sort by LP (Highest to Lowest)
-        const sortedEntries = leagueData.entries.sort((a: any, b: any) => b.leaguePoints - a.leaguePoints);
-
-        // 3. The Micro-Batch Logic: Grab 5 players based on the current minute
+        const startTime = performance.now();
         const currentMinute = new Date().getMinutes();
-        const startIndex = (currentMinute % 60) * 5; // Use modulo just to be safe
-        const batch = sortedEntries.slice(startIndex, startIndex + 5);
+        const sliceStart = (currentMinute % 60) * 6; // 6 players per minute
+        const sliceEnd = sliceStart + 6;
 
-        console.log(`Processing ranks ${startIndex + 1} to ${startIndex + 5}...`);
+        console.log(`🚀 Harvesting match IDs for ranks ${sliceStart + 1} to ${sliceEnd}...`);
 
-        const playersToInsert = [];
+        // 1. Fetch all challengers, ordered by region, then by LP (Highest first)
+        const { data: challengers, error: fetchError } = await supabase
+            .schema('lol')
+            .from('challengers')
+            .select('puuid, region')
+            .order('region', { ascending: true })
+            .order('league_points', { ascending: false });
 
-        // 4. Fetch the PUUID and Riot ID for these 5 players
-        for (const entry of batch) {
-            try {
-                // Get PUUID from Summoner ID
-                const summonerUrl = `https://${region}.api.riotgames.com/lol/summoner/v4/summoners/${entry.summonerId}`;
-                const summonerData = await fetchRiot(summonerUrl);
-                const puuid = summonerData.puuid;
+        if (fetchError) throw fetchError;
+        if (!challengers || challengers.length === 0) {
+            return json({ success: true, message: 'No challengers found in database.' });
+        }
 
-                // Get Riot ID (Game Name + Tagline) from PUUID
-                const accountUrl = `https://${regional}.api.riotgames.com/riot/account/v1/accounts/by-puuid/${puuid}`;
-                const accountData = await fetchRiot(accountUrl);
-
-                playersToInsert.push({
-                    puuid: puuid,
-                    region: region,
-                    league_points: entry.leaguePoints,
-                    game_name: accountData.gameName,
-                    tag_line: accountData.tagLine,
-                    last_updated: new Date().toISOString()
-                });
-            } catch (err) {
-                console.error(`Skipping player due to API error:`, err);
-                // We continue so one failed player doesn't crash the whole batch
-                continue;
+        // 2. Group into buckets and slice our 6 players for this specific minute
+        const regionBuckets: Record<string, any[]> = { na1: [], euw1: [], kr: [] };
+        for (const player of challengers) {
+            if (regionBuckets[player.region]) {
+                regionBuckets[player.region].push(player);
             }
         }
 
-        // 5. Upsert into Supabase
-        if (playersToInsert.length > 0) {
-            const { error: dbError } = await supabase
-                .schema('lol')
-                .from('challengers')
-                .upsert(playersToInsert, { onConflict: 'puuid' });
+        let allMatchIdsToInsert: any[] = [];
+        let totalMatchesFound = 0;
 
-            if (dbError) throw dbError;
+        // 3. Process the 3 regions concurrently
+        const regionTasks = Object.entries(regionBuckets).map(async ([region, players]) => {
+            const batch = players.slice(sliceStart, sliceEnd);
+            const regionalRoute = getRegionalRoute(region);
+
+            // Look back roughly 2 hours to ensure we don't miss games if the cycle takes 50 mins
+            const twoHoursAgo = Math.floor(Date.now() / 1000) - (60 * 60 * 2);
+
+            const playerTasks = batch.map(async (player) => {
+                try {
+                    // Filter by queue=420 directly in the URL
+                    const endpoint = `https://${regionalRoute}.api.riotgames.com/lol/match/v5/matches/by-puuid/${player.puuid}/ids?startTime=${twoHoursAgo}&queue=420&count=10`;
+                    const matchIds: string[] = await fetchRiot(endpoint);
+
+                    totalMatchesFound += matchIds.length;
+
+                    // Strictly align with the SQL table schema: (match_id, region)
+                    // Postgres handles added_time and processed automatically
+                    const formattedMatches = matchIds.map(id => ({
+                        match_id: id,
+                        region: regionalRoute
+                    }));
+
+                    allMatchIdsToInsert.push(...formattedMatches);
+
+                } catch (err) {
+                    console.error(`Failed to fetch matches for PUUID ${player.puuid}:`, err);
+                }
+            });
+
+            await Promise.all(playerTasks);
+        });
+
+        await Promise.all(regionTasks);
+
+        // 4. Batch Upsert into Supabase
+        if (allMatchIdsToInsert.length > 0) {
+            const { error: insertError } = await supabase
+                .schema('lol')
+                .from('matches')
+                .upsert(allMatchIdsToInsert, {
+                    onConflict: 'match_id',
+                    ignoreDuplicates: true // Crucial: Prevents resetting processed matches to false
+                });
+
+            if (insertError) throw insertError;
         }
+
+        const endTime = performance.now();
+        const executionTimeMs = Math.round(endTime - startTime);
+
+        console.log(`⏱️ Harvested ${totalMatchesFound} matches across ${allMatchIdsToInsert.length} database rows in ${executionTimeMs}ms`);
 
         return json({
             success: true,
-            message: `Harvested batch ${startIndex + 1}-${startIndex + 5} for ${region}`,
-            playersUpdated: playersToInsert.length
+            message: `Harvested batch ${sliceStart + 1}-${sliceEnd}`,
+            matchesAdded: allMatchIdsToInsert.length,
+            executionTimeMs: executionTimeMs
         });
 
     } catch (error: any) {
-        console.error("Harvesting failed:", error.message);
+        console.error("Match harvesting failed:", error.message);
         return json({ error: 'Harvesting failed', details: error.message }, { status: 500 });
     }
 }
