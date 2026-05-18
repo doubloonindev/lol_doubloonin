@@ -156,6 +156,31 @@ export async function GET({ request }: RequestEvent) {
 
         console.log(`⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`);
 
+        // 6. Fire off Discord Notification
+        if (env.DISCORD_WEBHOOK_URL) {
+            try {
+                await fetch(env.DISCORD_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        embeds: [{
+                            title: "🚀 Matches Processed Successfully",
+                            color: 5763719, // A nice green color
+                            fields: [
+                                { name: "Matches Processed", value: `${successfullyProcessedMatchIds.length}`, inline: true },
+                                { name: "Participants Inserted", value: `${participantStatsToInsert.length}`, inline: true },
+                                { name: "Bans Inserted", value: `${matchBansToInsert.length}`, inline: true },
+                                { name: "Execution Time", value: `${executionTimeMs} ms`, inline: false }
+                            ],
+                            timestamp: new Date().toISOString()
+                        }]
+                    })
+                });
+            } catch (discordError) {
+                console.error("⚠️ Failed to send Discord webhook:", discordError);
+            }
+        }
+
         return json({
             success: true,
             message: `Processed ${successfullyProcessedMatchIds.length} matches`,
