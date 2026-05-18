@@ -23,7 +23,7 @@ export async function GET({ request }: RequestEvent) {
 
         // 1. Define the regions as stored in your matches table
         const targetRegions = ['americas', 'europe', 'asia'];
-        const MATCHES_PER_REGION = 3; // 3 matches * 3 regions = 9 API calls per run
+        const MATCHES_PER_REGION = 4; // 3 matches * 3 regions = 9 API calls per run
 
         // 2. Query Supabase for unprocessed matches from EACH region concurrently
         const regionQueries = targetRegions.map(region =>
