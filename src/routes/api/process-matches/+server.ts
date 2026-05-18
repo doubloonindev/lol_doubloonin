@@ -19,20 +19,35 @@ export async function GET({ request }: RequestEvent) {
 
     try {
         const startTime = performance.now();
-        console.log("⚙️ Starting match processing queue...");
+        console.log("⚙️ Starting match processing queue for all regions...");
 
-        // 1. Grab a batch of unprocessed matches
-        const { data: unprocessedMatches, error: fetchError } = await supabase
-            .schema('lol')
-            .from('matches')
-            .select('match_id, region')
-            .eq('processed', false)
-            .limit(50); // NOTE: 50 is safe if running every 5 mins. If running every 1 min, you might hit Riot's 100/2min limit!
+        // 1. Define the regions as stored in your matches table
+        const targetRegions = ['americas', 'europe', 'asia'];
+        const MATCHES_PER_REGION = 3; // 3 matches * 3 regions = 9 API calls per run
 
-        if (fetchError) throw fetchError;
+        // 2. Query Supabase for unprocessed matches from EACH region concurrently
+        const regionQueries = targetRegions.map(region =>
+            supabase
+                .schema('lol')
+                .from('matches')
+                .select('match_id, region')
+                .eq('processed', false)
+                .eq('region', region)
+                .limit(MATCHES_PER_REGION)
+        );
 
-        if (!unprocessedMatches || unprocessedMatches.length === 0) {
-            console.log("✅ No unprocessed matches found in the queue.");
+        const queryResults = await Promise.all(regionQueries);
+
+        // Check for DB errors
+        for (const result of queryResults) {
+            if (result.error) throw result.error;
+        }
+
+        // Flatten the results into a single array of matches to process
+        const unprocessedMatches = queryResults.flatMap(result => result.data || []);
+
+        if (unprocessedMatches.length === 0) {
+            console.log("✅ No unprocessed matches found in the queue for any region.");
             return json({ success: true, message: 'Queue is empty.' });
         }
 
@@ -42,7 +57,7 @@ export async function GET({ request }: RequestEvent) {
         const matchBansToInsert: any[] = [];
         const successfullyProcessedMatchIds: string[] = [];
 
-        // 2. Fetch full match details from Riot concurrently
+        // 3. Fetch full match details from Riot concurrently
         const matchPromises = unprocessedMatches.map(async (matchRow) => {
             const endpoint = `https://${matchRow.region}.api.riotgames.com/lol/match/v5/matches/${matchRow.match_id}`;
 
@@ -57,7 +72,7 @@ export async function GET({ request }: RequestEvent) {
                     return;
                 }
 
-                // 3a. Map participants
+                // Map participants
                 for (const p of participants) {
                     participantStatsToInsert.push({
                         match_id: matchRow.match_id,
@@ -76,15 +91,14 @@ export async function GET({ request }: RequestEvent) {
                     });
                 }
 
-                // 3b. Map team bans
+                // Map team bans
                 for (const team of teams) {
                     if (team.bans) {
                         for (const ban of team.bans) {
-                            // Ignore "No Ban" which Riot records as -1
                             if (ban.championId !== -1) {
                                 matchBansToInsert.push({
                                     match_id: matchRow.match_id,
-                                    team_id: team.teamId, // Usually 100 (Blue) or 200 (Red)
+                                    team_id: team.teamId,
                                     champion_id: ban.championId
                                 });
                             }
@@ -92,7 +106,7 @@ export async function GET({ request }: RequestEvent) {
                     }
                 }
 
-                // Keep track of which matches succeeded so we can mark them processed
+                // Keep track of successes
                 successfullyProcessedMatchIds.push(matchRow.match_id);
 
             } catch (err) {
