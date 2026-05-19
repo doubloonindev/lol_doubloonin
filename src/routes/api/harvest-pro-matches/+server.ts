@@ -61,7 +61,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
             tables: "ScoreboardGames=SG",
             fields: "SG.Tournament, SG.DateTime_UTC, SG.Team1, SG.Team2, SG.WinTeam, SG.Team1Bans, SG.Team2Bans, SG.Team1Picks, SG.Team2Picks",
             where: `SG.Tournament = '${tournamentName}' AND SG.DateTime_UTC >= '${dateString}'`,
-            orderBy: "SG.DateTime_UTC DESC",
+            order_by: "SG.DateTime_UTC DESC", // Fixed to underscore sorting syntax
             limit: "100"
         };
 
@@ -128,7 +128,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
             if (dbError) {
                 console.error("❌ Failed to save matches:", dbError);
             } else {
-                console.log(`Capitalized ✅ ${tournamentName} matches successfully updated!`);
+                console.log(`✅ ${tournamentName} matches successfully updated!`);
             }
             return;
         }
@@ -137,6 +137,9 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
     }
 }
 
+/* =====================================================================
+   PRODUCTION: 30-MINUTE ROTATION ENGINE
+   ===================================================================== */
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
 
@@ -146,43 +149,85 @@ export async function GET({ request }: RequestEvent) {
     }
 
     try {
-        // Determine the targeted region by looking at the current UTC hour index
-        const currentHour = new Date().getUTCHours();
-        const regionIndex = currentHour % 4;
+        // 🎉 THE 30-MIN FIX: Calculate total 30-minute segments passed since 1970
+        const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
+        const regionIndex = totalThirtyMinSegments % 7;
 
-        console.log(`🚀 Triggering hourly sequence window (Current Hour: ${currentHour} UTC)...`);
+        console.log(`🚀 Triggering 30-minute interval window (Segment ID: ${totalThirtyMinSegments})...`);
 
         let targetTournament = '';
 
         switch (regionIndex) {
-            case 0:
-                targetTournament = 'LCK 2026 Rounds 1-2';
-                break;
-            case 1:
-                targetTournament = 'LPL 2026 Split 2';
-                break;
-            case 2:
-                targetTournament = 'LCS 2026 Spring';
-                break;
-            case 3:
-                targetTournament = 'LEC 2026 Spring';
-                break;
+            case 0: targetTournament = 'LCK 2026 Rounds 1-2'; break;
+            case 1: targetTournament = 'LPL 2026 Split 2'; break;
+            case 2: targetTournament = 'LCS 2026 Spring'; break;
+            case 3: targetTournament = 'LEC 2026 Spring'; break;
+            case 4: targetTournament = 'Esports World Cup 2026 Online Qualifier: Korea'; break;
+            case 5: targetTournament = 'Esports World Cup 2026 Online Qualifier: China'; break;
+            case 6: targetTournament = 'Esports World Cup 2026 Online Qualifier: EMEA'; break;
         }
 
         console.log(`🎯 Routing engine selected: ${targetTournament}`);
         const authCookie = await authenticateFandom();
 
-        // Execute the exact isolated region task for this hour
+        // Run our lookback scraper window for the chosen tournament
         await fetchTournamentMatches(targetTournament, authCookie);
 
         console.log(`\n🎉 Clock segment cycle complete for: ${targetTournament}!`);
 
         return json({
             success: true,
-            message: `Hourly sequence completed successfully for ${targetTournament}.`
+            message: `Interval sequence completed successfully for ${targetTournament}.`
         });
     } catch (error: any) {
         console.error("Pipeline segment execution crashed:", error);
         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
     }
 }
+
+
+
+// /* =====================================================================
+//    TESTING: FETCH ALL TOURNAMENTS AT ONCE
+//    ===================================================================== */
+// export async function GET({ request }: RequestEvent) {
+//     const authHeader = request.headers.get('Authorization');
+
+//     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+//         return json({ error: 'Unauthorized' }, { status: 401 });
+//     }
+
+//     try {
+//         console.log("🚀 [TEST MODE] Starting mass pro match pipeline for ALL regions...");
+//         const authCookie = await authenticateFandom();
+
+//         const tournamentsToTest = [
+//             'LCK 2026 Rounds 1-2',
+//             'LPL 2026 Split 2',
+//             'LCS 2026 Spring',
+//             'LEC 2026 Spring',
+//             'Esports World Cup 2026 Online Qualifier: Korea',
+//             'Esports World Cup 2026 Online Qualifier: China',
+//             'Esports World Cup 2026 Online Qualifier: EMEA',
+//         ];
+
+//         // Loop through all tournaments sequentially
+//         for (const tournament of tournamentsToTest) {
+//             console.log(`\n▶️ Starting fetch for: ${tournament}`);
+//             await fetchTournamentMatches(tournament, authCookie);
+
+//             console.log(`⏸️ Sleeping for 3 seconds before next region...`);
+//             await sleep(3000); // 3-second cooldown
+//         }
+
+//         console.log("\n🎉 [TEST MODE] Mass Pipeline Complete!");
+
+//         return json({
+//             success: true,
+//             message: "Mass Pipeline executed successfully for all 5 tournaments."
+//         });
+//     } catch (error: any) {
+//         console.error("Pipeline failed to start:", error);
+//         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
+//     }
+// }
