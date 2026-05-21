@@ -23,9 +23,32 @@ export async function GET({ request }: RequestEvent) {
 
         // 1. Define the regions as stored in your matches table
         const targetRegions = ['americas', 'europe', 'asia'];
-        const MATCHES_PER_REGION = 4; // 3 matches * 3 regions = 9 API calls per run
 
-        // 2. Query Supabase for unprocessed matches from EACH region concurrently
+        // 2. Check how deep the backlog actually is
+        const { count, error: countError } = await supabase
+            .schema('lol')
+            .from('matches')
+            .select('*', { count: 'exact', head: true })
+            .eq('processed', false);
+
+        if (countError) {
+            console.error("⚠️ Failed to count backlog, proceeding with default batch size:", countError.message);
+        }
+
+        // 3. Dynamically scale the batch size based on backlog pressure
+        let matchesPerRegion = 4; // Standard baseline (12 total API calls)
+
+        if (count && count > 150) {
+            console.log(`🔥 High backlog detected (${count} matches). Scaling batch size up!`);
+            matchesPerRegion = 15; // 45 total API calls
+        } else if (count && count > 50) {
+            console.log(`📈 Moderate backlog detected (${count} matches). Scaling batch size up!`);
+            matchesPerRegion = 8;  // 24 total API calls
+        } else {
+            console.log(`🟢 Queue looks healthy (${count || 0} matches pending).`);
+        }
+
+        // 4. Query Supabase for unprocessed matches from EACH region concurrently
         const regionQueries = targetRegions.map(region =>
             supabase
                 .schema('lol')
@@ -33,7 +56,8 @@ export async function GET({ request }: RequestEvent) {
                 .select('match_id, region')
                 .eq('processed', false)
                 .eq('region', region)
-                .limit(MATCHES_PER_REGION)
+                .order('added_time', { ascending: false }) // ⚡ Pull newest first
+                .limit(matchesPerRegion)
         );
 
         const queryResults = await Promise.all(regionQueries);
@@ -57,7 +81,7 @@ export async function GET({ request }: RequestEvent) {
         const matchBansToInsert: any[] = [];
         const successfullyProcessedMatchIds: string[] = [];
 
-        // 3. Fetch full match details from Riot concurrently
+        // 5. Fetch full match details from Riot concurrently
         const matchPromises = unprocessedMatches.map(async (matchRow) => {
             const endpoint = `https://${matchRow.region}.api.riotgames.com/lol/match/v5/matches/${matchRow.match_id}`;
 
@@ -116,7 +140,7 @@ export async function GET({ request }: RequestEvent) {
 
         await Promise.all(matchPromises);
 
-        // 4a. Batch Upsert the participant stats
+        // 6a. Batch Upsert the participant stats
         if (participantStatsToInsert.length > 0) {
             const { error: participantInsertError } = await supabase
                 .schema('lol')
@@ -128,7 +152,7 @@ export async function GET({ request }: RequestEvent) {
             if (participantInsertError) throw participantInsertError;
         }
 
-        // 4b. Batch Upsert the team bans
+        // 6b. Batch Upsert the team bans
         if (matchBansToInsert.length > 0) {
             const { error: banInsertError } = await supabase
                 .schema('lol')
@@ -140,7 +164,7 @@ export async function GET({ request }: RequestEvent) {
             if (banInsertError) throw banInsertError;
         }
 
-        // 5. Mark the original matches as processed
+        // 7. Mark the original matches as processed
         if (successfullyProcessedMatchIds.length > 0) {
             const { error: updateError } = await supabase
                 .schema('lol')
@@ -156,7 +180,7 @@ export async function GET({ request }: RequestEvent) {
 
         console.log(`⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`);
 
-        // 6. Fire off Discord Notification
+        // 8. Fire off Discord Notification
         if (env.DISCORD_WEBHOOK_URL) {
             try {
                 await fetch(env.DISCORD_WEBHOOK_URL, {
@@ -164,12 +188,11 @@ export async function GET({ request }: RequestEvent) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         embeds: [{
-                            title: "🚀 Matches Processed Successfully",
-                            color: 5763719, // A nice green color
+                            title: count && count > 50 ? "🔥 Heavy Backlog Processing Surge" : "🚀 Matches Processed Successfully",
+                            color: count && count > 50 ? 15158332 : 5763719, // Red for surge, green for normal
                             fields: [
                                 { name: "Matches Processed", value: `${successfullyProcessedMatchIds.length}`, inline: true },
-                                { name: "Participants Inserted", value: `${participantStatsToInsert.length}`, inline: true },
-                                { name: "Bans Inserted", value: `${matchBansToInsert.length}`, inline: true },
+                                { name: "Remaining in Queue", value: `${Math.max(0, (count || 0) - successfullyProcessedMatchIds.length)}`, inline: true },
                                 { name: "Execution Time", value: `${executionTimeMs} ms`, inline: false }
                             ],
                             timestamp: new Date().toISOString()

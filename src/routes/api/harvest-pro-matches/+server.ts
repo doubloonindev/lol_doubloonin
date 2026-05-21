@@ -173,6 +173,26 @@ export async function GET({ request }: RequestEvent) {
         // Run our lookback scraper window for the chosen tournament
         await fetchTournamentMatches(targetTournament, authCookie);
 
+        // Calculate the 7-day lookback bounds in milliseconds
+        const nowMs = Date.now();
+        const sevenDaysAgoMs = nowMs - (7 * 24 * 60 * 60 * 1000);
+
+        console.log(`📊 Recalculating market prices for window: ${new Date(sevenDaysAgoMs).toISOString()} to ${new Date(nowMs).toISOString()}`);
+
+        // Pass the parameters directly to your schema RPC
+        const { error: rpcError } = await supabase
+            .schema('lol')
+            .rpc('calculate_market_prices', {
+                start_ms: sevenDaysAgoMs,
+                end_ms: nowMs
+            });
+
+        if (rpcError) {
+            console.error("⚠️ RPC Failed:", rpcError);
+        } else {
+            console.log("📈 Champion market scores successfully updated!");
+        }
+
         console.log(`\n🎉 Clock segment cycle complete for: ${targetTournament}!`);
 
         return json({
