@@ -42,7 +42,6 @@ export async function GET({ request }: RequestEvent) {
             if (c > 0) activeRegions++;
         }));
 
-        // Log exactly what is happening in the queue
         console.log(`📊 Queue Status -> Americas: ${regionCounts.americas} | Europe: ${regionCounts.europe} | Asia: ${regionCounts.asia}`);
 
         if (totalCount === 0) {
@@ -50,16 +49,12 @@ export async function GET({ request }: RequestEvent) {
             return json({ success: true, message: 'Queue is empty.' });
         }
 
-        // 🌟 2. Dynamically allocate our 15-match budget across active regions
-        // e.g., 15/3 = 5 per region. 15/2 = 7 per region. 15/1 = 15 per region.
-        // const MAX_TOTAL_MATCHES = 15;
         const matchesPerRegion = 10;
 
         console.log(`⚖️ Allocating ${matchesPerRegion} fetch slots to ${activeRegions} active region(s).`);
 
         // 3. Fetch the matches per region
         const regionQueries = targetRegions.map(region => {
-            // Skip querying regions we already know are empty
             if (regionCounts[region] === 0) return Promise.resolve({ data: [], error: null });
 
             return supabase
@@ -98,7 +93,6 @@ export async function GET({ request }: RequestEvent) {
                 throw new Error(`Missing participants or teams data for match ${matchRow.match_id}`);
             }
 
-            // Map participants
             for (const p of participants) {
                 participantStatsToInsert.push({
                     match_id: matchRow.match_id,
@@ -117,7 +111,6 @@ export async function GET({ request }: RequestEvent) {
                 });
             }
 
-            // Map team bans
             for (const team of teams) {
                 if (team.bans) {
                     for (const ban of team.bans) {
@@ -137,7 +130,6 @@ export async function GET({ request }: RequestEvent) {
 
         const fetchResults = await Promise.allSettled(matchPromises);
 
-        // Log any specific match failures for debugging without breaking the successful ones
         fetchResults.forEach((result, index) => {
             if (result.status === 'rejected') {
                 console.error(`❌ Error fetching match ${unprocessedMatches[index].match_id}:`, result.reason);
@@ -148,31 +140,24 @@ export async function GET({ request }: RequestEvent) {
             throw new Error("All Riot API requests failed in this batch.");
         }
 
-        // Batch Upsert the participant stats
         if (participantStatsToInsert.length > 0) {
             const { error: participantInsertError } = await supabase
                 .schema('lol')
                 .from('match_participant_stats')
-                .upsert(participantStatsToInsert, {
-                    onConflict: 'match_id,puuid'
-                });
+                .upsert(participantStatsToInsert, { onConflict: 'match_id,puuid' });
 
             if (participantInsertError) throw participantInsertError;
         }
 
-        // Batch Upsert the team bans
         if (matchBansToInsert.length > 0) {
             const { error: banInsertError } = await supabase
                 .schema('lol')
                 .from('match_bans')
-                .upsert(matchBansToInsert, {
-                    onConflict: 'match_id,team_id,champion_id'
-                });
+                .upsert(matchBansToInsert, { onConflict: 'match_id,team_id,champion_id' });
 
             if (banInsertError) throw banInsertError;
         }
 
-        // Mark the original matches as processed
         if (successfullyProcessedMatchIds.length > 0) {
             const { error: updateError } = await supabase
                 .schema('lol')
@@ -187,6 +172,48 @@ export async function GET({ request }: RequestEvent) {
         const executionTimeMs = Math.round(endTime - startTime);
 
         console.log(`⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`);
+
+        // 🌟 NEW: Calculate exact remaining counts per region for the Discord notification
+        if (env.DISCORD_WEBHOOK_URL) {
+            try {
+                const processedByRegion: Record<string, number> = { americas: 0, europe: 0, asia: 0 };
+
+                // Tally up which regions the successfully processed matches belonged to
+                unprocessedMatches.forEach(match => {
+                    if (successfullyProcessedMatchIds.includes(match.match_id)) {
+                        processedByRegion[match.region] = (processedByRegion[match.region] || 0) + 1;
+                    }
+                });
+
+                // Subtract processed amounts from initial counts to get the true remaining queue
+                const remainAmericas = Math.max(0, regionCounts.americas - processedByRegion.americas);
+                const remainEurope = Math.max(0, regionCounts.europe - processedByRegion.europe);
+                const remainAsia = Math.max(0, regionCounts.asia - processedByRegion.asia);
+                const remainTotal = remainAmericas + remainEurope + remainAsia;
+
+                await fetch(env.DISCORD_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        embeds: [{
+                            title: totalCount > 50 ? "🔥 Heavy Backlog Processing Surge" : "🚀 Matches Processed Successfully",
+                            color: totalCount > 50 ? 15158332 : 5763719,
+                            fields: [
+                                { name: "Matches Processed", value: `${successfullyProcessedMatchIds.length}`, inline: true },
+                                { name: "Execution Time", value: `${executionTimeMs} ms`, inline: true },
+                                { name: "Total Remaining", value: `${remainTotal}`, inline: false },
+                                { name: "🌎 Americas", value: `${remainAmericas} in queue`, inline: true },
+                                { name: "🌍 Europe", value: `${remainEurope} in queue`, inline: true },
+                                { name: "🌏 Asia", value: `${remainAsia} in queue`, inline: true }
+                            ],
+                            timestamp: new Date().toISOString()
+                        }]
+                    })
+                });
+            } catch (discordError) {
+                console.error("⚠️ Failed to send Discord webhook:", discordError);
+            }
+        }
 
         return json({
             success: true,
