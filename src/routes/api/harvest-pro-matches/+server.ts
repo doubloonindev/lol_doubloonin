@@ -7,6 +7,20 @@ const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+// ✨ THE SOURCE OF TRUTH: Add or remove tournaments here! 
+// The engine will automatically adjust its rotation math and test loops.
+const ACTIVE_TOURNAMENTS = [
+    'LCK 2026 Rounds 1-2',
+    'LPL 2026 Split 2',
+    'LCS 2026 Spring',
+    'LEC 2026 Spring',
+    'Esports World Cup 2026 Online Qualifier: Korea',
+    'Esports World Cup 2026 Online Qualifier: China',
+    'Esports World Cup 2026 Online Qualifier: EMEA',
+    'LCS 2026 Spring Playoffs',
+    'LEC 2026 Spring Playoffs'
+];
+
 function extractCookies(response: Response): string {
     return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
 }
@@ -52,6 +66,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
         console.log(`\n📡 Fetching ${tournamentName} matches from the last 1 day...`);
 
         const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
+        // const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
         const dateString = oneDayAgo.toISOString().replace('T', ' ').slice(0, 19);
 
         const url = new URL("https://lol.fandom.com/api.php");
@@ -61,7 +76,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
             tables: "ScoreboardGames=SG",
             fields: "SG.Tournament, SG.DateTime_UTC, SG.Team1, SG.Team2, SG.WinTeam, SG.Team1Bans, SG.Team2Bans, SG.Team1Picks, SG.Team2Picks",
             where: `SG.Tournament = '${tournamentName}' AND SG.DateTime_UTC >= '${dateString}'`,
-            order_by: "SG.DateTime_UTC DESC", // Fixed to underscore sorting syntax
+            order_by: "SG.DateTime_UTC DESC",
             limit: "100"
         };
 
@@ -143,43 +158,34 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
 
-    // Security check for Google Cloud Scheduler
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     try {
-        // 🎉 THE 30-MIN FIX: Calculate total 30-minute segments passed since 1970
-        const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
-        const regionIndex = totalThirtyMinSegments % 7;
-
-        console.log(`🚀 Triggering 30-minute interval window (Segment ID: ${totalThirtyMinSegments})...`);
-
-        let targetTournament = '';
-
-        switch (regionIndex) {
-            case 0: targetTournament = 'LCK 2026 Rounds 1-2'; break;
-            case 1: targetTournament = 'LPL 2026 Split 2'; break;
-            case 2: targetTournament = 'LCS 2026 Spring'; break;
-            case 3: targetTournament = 'LEC 2026 Spring'; break;
-            case 4: targetTournament = 'Esports World Cup 2026 Online Qualifier: Korea'; break;
-            case 5: targetTournament = 'Esports World Cup 2026 Online Qualifier: China'; break;
-            case 6: targetTournament = 'Esports World Cup 2026 Online Qualifier: EMEA'; break;
+        if (ACTIVE_TOURNAMENTS.length === 0) {
+            return json({ success: true, message: "No active tournaments to track." });
         }
 
-        console.log(`🎯 Routing engine selected: ${targetTournament}`);
+        // ✨ UPDATED: Dynamically uses the array length to determine the modulo limit!
+        const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
+        const regionIndex = totalThirtyMinSegments % ACTIVE_TOURNAMENTS.length;
+
+        // ✨ UPDATED: Selects the tournament directly from the array instead of a switch block
+        const targetTournament = ACTIVE_TOURNAMENTS[regionIndex];
+
+        console.log(`🚀 Triggering 30-minute interval window (Segment ID: ${totalThirtyMinSegments})...`);
+        console.log(`🎯 Routing engine selected: ${targetTournament} (${regionIndex + 1}/${ACTIVE_TOURNAMENTS.length})`);
+
         const authCookie = await authenticateFandom();
 
-        // Run our lookback scraper window for the chosen tournament
         await fetchTournamentMatches(targetTournament, authCookie);
 
-        // Calculate the 7-day lookback bounds in milliseconds
         const nowMs = Date.now();
         const sevenDaysAgoMs = nowMs - (7 * 24 * 60 * 60 * 1000);
 
         console.log(`📊 Recalculating market prices for window: ${new Date(sevenDaysAgoMs).toISOString()} to ${new Date(nowMs).toISOString()}`);
 
-        // Pass the parameters directly to your schema RPC
         const { error: rpcError } = await supabase
             .schema('lol')
             .rpc('calculate_market_prices', {
@@ -205,8 +211,6 @@ export async function GET({ request }: RequestEvent) {
     }
 }
 
-
-
 // /* =====================================================================
 //    TESTING: FETCH ALL TOURNAMENTS AT ONCE
 //    ===================================================================== */
@@ -221,30 +225,20 @@ export async function GET({ request }: RequestEvent) {
 //         console.log("🚀 [TEST MODE] Starting mass pro match pipeline for ALL regions...");
 //         const authCookie = await authenticateFandom();
 
-//         const tournamentsToTest = [
-//             'LCK 2026 Rounds 1-2',
-//             'LPL 2026 Split 2',
-//             'LCS 2026 Spring',
-//             'LEC 2026 Spring',
-//             'Esports World Cup 2026 Online Qualifier: Korea',
-//             'Esports World Cup 2026 Online Qualifier: China',
-//             'Esports World Cup 2026 Online Qualifier: EMEA',
-//         ];
-
-//         // Loop through all tournaments sequentially
-//         for (const tournament of tournamentsToTest) {
+//         // ✨ UPDATED: The test engine now loops cleanly through the master array
+//         for (const tournament of ACTIVE_TOURNAMENTS) {
 //             console.log(`\n▶️ Starting fetch for: ${tournament}`);
 //             await fetchTournamentMatches(tournament, authCookie);
 
 //             console.log(`⏸️ Sleeping for 3 seconds before next region...`);
-//             await sleep(3000); // 3-second cooldown
+//             await sleep(3000);
 //         }
 
 //         console.log("\n🎉 [TEST MODE] Mass Pipeline Complete!");
 
 //         return json({
 //             success: true,
-//             message: "Mass Pipeline executed successfully for all 5 tournaments."
+//             message: `Mass Pipeline executed successfully for all ${ACTIVE_TOURNAMENTS.length} tournaments.`
 //         });
 //     } catch (error: any) {
 //         console.error("Pipeline failed to start:", error);

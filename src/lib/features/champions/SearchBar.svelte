@@ -1,5 +1,4 @@
 <script lang="ts">
-    // ✨ NEW: $bindable() tells Svelte this prop can be updated by the child AND parent
     let {
         value = $bindable(),
     }: {
@@ -7,29 +6,38 @@
     } = $props();
 </script>
 
-<input
-    type="text"
-    placeholder="Search champions..."
-    bind:value
-    class="search-bar"
-/>
+<input type="text" placeholder="Search..." bind:value class="search-bar" />
 
 <style>
     .search-bar {
         width: 100%;
         padding: 15px 20px;
-        font-size: 1.1rem;
-        border-radius: 30px;
-        border: 2px solid #3b82f6;
-        background-color: #1f2937;
+        font-size: 1.2rem;
         color: white;
         outline: none;
-        /* Using box-sizing helps prevent padding from breaking widths */
         box-sizing: border-box;
+        text-align: center; /* Centers the text over the compass */
+
+        /* ✨ REMOVED: Background color and full borders */
+        background: transparent;
+        border: none;
+
+        /* ✨ ADDED: A subtle gold/brass bottom line to anchor it */
+        border-bottom: 2px solid rgba(184, 134, 11, 0.4);
+        transition: all 0.3s ease;
     }
 
     .search-bar:focus {
-        border-color: #60a5fa;
-        box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+        /* Brightens the brass line and adds a slight under-glow when typing */
+        border-bottom-color: rgba(218, 165, 32, 1);
+        box-shadow: 0 15px 20px -15px rgba(218, 165, 32, 0.4);
+    }
+
+    /* Styles the placeholder text to look a bit more nautical and clean */
+    .search-bar::placeholder {
+        color: rgba(255, 255, 255, 0.4);
+        text-transform: uppercase;
+        letter-spacing: 3px;
+        font-size: 1rem;
     }
 </style>

@@ -3,19 +3,23 @@
         id,
         picture,
         name,
-        price,
-        payout,
+        score, // ✨ Replaced "price" with "score"
+        payout, // Keeps payout
         isPro = false,
         isActive = false,
+        distance = 500,
     }: {
         id: string;
         picture: string;
         name: string;
-        price: number;
+        score: number;
         payout: number;
         isPro?: boolean;
         isActive?: boolean;
+        distance?: number;
     } = $props();
+
+    let dynamicWidth = $derived(Math.max(75, 100 - distance / 16));
 </script>
 
 <a
@@ -24,20 +28,21 @@
     class="champ-card"
     class:pro-card={isPro}
     class:active={isActive}
+    style="width: {dynamicWidth}%;"
 >
     <img src={picture} alt={name} class="champ-avatar" />
 
     <div class="champ-info">
         <span class="champ-name">{name}</span>
-        <span class="champ-price">{price.toFixed(2)} DBL</span>
+        <span class="champ-score">Score: {score}</span>
     </div>
 
     <div
-        class="champ-trend"
+        class="champ-payout"
         class:positive={payout > 0}
         class:negative={payout < 0}
     >
-        {payout > 0 ? "+" : ""}{payout}%
+        {payout > 0 ? "+" : ""}{payout} DBL
     </div>
 </a>
 
@@ -51,32 +56,38 @@
         border-radius: 8px;
         text-decoration: none;
         color: inherit;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        transition:
+            transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+            background-color 0.3s ease,
+            border-color 0.3s ease,
+            box-shadow 0.3s ease;
         border: 2px solid transparent;
         transform-origin: center;
     }
 
-    /* ✨ NEW: Reverse the flex direction for Pro cards to put the image on the right */
     .champ-card.pro-card {
         flex-direction: row-reverse;
+        margin-left: auto;
     }
 
     .champ-card:hover {
         background-color: #374151;
     }
 
+    /* ✨ UPDATED: Deep amber/gold highlighting for the Ladder side */
     .champ-card.active {
         transform: scale(1.15);
-        background-color: #1e3a8a;
-        border-color: #3b82f6;
-        box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);
+        background-color: #422006;
+        border-color: #d97706;
+        box-shadow: 0 0 20px rgba(217, 119, 6, 0.4);
         z-index: 10;
     }
 
+    /* ✨ UPDATED: Warm bronze/orange highlighting for the Pro side */
     .pro-card.active {
-        background-color: #4c1d95;
-        border-color: #8b5cf6;
-        box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+        background-color: #451a03;
+        border-color: #f59e0b;
+        box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
     }
 
     .champ-avatar {
@@ -87,7 +98,6 @@
         border: 2px solid #374151;
     }
 
-    /* ✨ NEW: Adjust avatar margins based on layout direction */
     .champ-card.pro-card .champ-avatar {
         margin-right: 0;
         margin-left: 15px;
@@ -99,7 +109,6 @@
         flex-direction: column;
     }
 
-    /* ✨ NEW: Right-align the text for Pro cards */
     .champ-card.pro-card .champ-info {
         text-align: right;
     }
@@ -108,14 +117,18 @@
         font-weight: bold;
         font-size: 1.1rem;
         color: #ffffff;
+        white-space: nowrap;
     }
 
-    .champ-price {
+    .champ-score {
         font-size: 0.9rem;
-        color: #9ca3af;
+        color: #d4af37; /* A subtle metallic gold text for the score */
+        white-space: nowrap;
+        text-transform: uppercase;
+        letter-spacing: 1px;
     }
 
-    .champ-trend {
+    .champ-payout {
         position: absolute;
         top: 50%;
         font-weight: bold;
@@ -127,30 +140,30 @@
         text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
     }
 
-    .champ-card:not(.pro-card) .champ-trend {
+    .champ-card:not(.pro-card) .champ-payout {
         right: 0;
         transform: translate(0, -50%);
     }
 
-    .champ-card:not(.pro-card).active .champ-trend {
+    .champ-card:not(.pro-card).active .champ-payout {
         opacity: 1;
         transform: translate(calc(100% + 20px), -50%);
     }
 
-    .champ-card.pro-card .champ-trend {
+    .champ-card.pro-card .champ-payout {
         left: 0;
         transform: translate(0, -50%);
     }
 
-    .champ-card.pro-card.active .champ-trend {
+    .champ-card.pro-card.active .champ-payout {
         opacity: 1;
         transform: translate(calc(-100% - 20px), -50%);
     }
 
-    .champ-trend.positive {
+    .champ-payout.positive {
         color: #10b981;
     }
-    .champ-trend.negative {
+    .champ-payout.negative {
         color: #ef4444;
     }
 </style>
