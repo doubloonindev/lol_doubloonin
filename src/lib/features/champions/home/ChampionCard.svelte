@@ -23,12 +23,12 @@
 </script>
 
 <a
-    href="/champion/{id}"
+    href="/champion/{encodeURIComponent(name)}"
     data-id={id}
     class="champ-card"
     class:pro-card={isPro}
     class:active={isActive}
-    style="width: {dynamicWidth}%;"
+    style="--card-width: {dynamicWidth}%;"
 >
     <img src={picture} alt={name} class="champ-avatar" />
 
@@ -48,6 +48,9 @@
 
 <style>
     .champ-card {
+        /* ✨ NEW: Use the JS variable by default */
+        width: var(--card-width, 100%);
+
         position: relative;
         display: flex;
         align-items: center;
@@ -165,5 +168,12 @@
     }
     .champ-payout.negative {
         color: #ef4444;
+    }
+
+    /* ✨ NEW: Turn off the dynamic width on smaller screens */
+    @media (max-width: 1100px) {
+        .champ-card {
+            width: 60% !important; /* Overrides the variable */
+        }
     }
 </style>

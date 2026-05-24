@@ -13,14 +13,14 @@
     const loginWithGoogle = async () => {
         await supabase.auth.signInWithOAuth({
             provider: "google",
-            options: { redirectTo: `${location.origin}/auth/callback` },
+            options: { redirectTo: `${window.location.origin}/auth/callback` },
         });
     };
 
     const loginWithDiscord = async () => {
         await supabase.auth.signInWithOAuth({
             provider: "discord",
-            options: { redirectTo: `${location.origin}/auth/callback` },
+            options: { redirectTo: `${window.location.origin}/auth/callback` },
         });
     };
 

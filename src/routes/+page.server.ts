@@ -20,10 +20,26 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const ladderChamps: any[] = [];
     const proChamps: any[] = [];
 
-    data.forEach(c => {
-        const ladderScore = c.ladder_market_score || 0;
-        const proScore = c.pro_market_score || 0;
+    // 1. Separate champions with NO pro activity from those WITH pro activity
+    const activePro = data.filter(c => (c.pro_market_score || 0) > 41);
+    const inactivePro = data.filter(c => (c.pro_market_score || 0) <= 41);
 
+    // 2. Rank the active Pro champions by their "Pro Affinity" 
+    // (How much higher is their Pro score compared to their Ladder score?)
+    activePro.sort((a, b) => {
+        const aAffinity = (a.pro_market_score || 0) - (a.ladder_market_score || 0);
+        const bAffinity = (b.pro_market_score || 0) - (b.ladder_market_score || 0);
+        return bAffinity - aAffinity; // Descending order
+    });
+
+    // 3. Combine them back into a single allocation queue
+    const allocationQueue = [...activePro, ...inactivePro];
+
+    // 4. Calculate exactly half the roster to ensure perfectly even columns
+    const targetProCount = Math.floor(data.length / 2);
+
+    // 5. Deal them out! Top half goes to Pro, bottom half goes to Ladder
+    allocationQueue.forEach((c, index) => {
         const champBase = {
             id: c.champion_id.toString(),
             name: c.champion_name,
@@ -31,27 +47,14 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             payout: c.payout || 0
         };
 
-        // ✨ THE FIX: Filter out unplayed Pro champions first
-        if (proScore <= 41) {
-            // Force them to the Ladder side using their ladder score
-            ladderChamps.push({ ...champBase, score: ladderScore });
-        }
-        // Then continue with the normal comparison for the active champions
-        else if (proScore > ladderScore) {
-            proChamps.push({ ...champBase, score: proScore });
-        } else if (ladderScore > proScore) {
-            ladderChamps.push({ ...champBase, score: ladderScore });
+        if (index < targetProCount) {
+            proChamps.push({ ...champBase, score: c.pro_market_score || 0 });
         } else {
-            // Tie-breaker for active champions with identical high scores
-            if (proChamps.length < ladderChamps.length) {
-                proChamps.push({ ...champBase, score: proScore });
-            } else {
-                ladderChamps.push({ ...champBase, score: ladderScore });
-            }
+            ladderChamps.push({ ...champBase, score: c.ladder_market_score || 0 });
         }
     });
 
-    // Sort both arrays from highest score to lowest
+    // 6. Finally, sort both columns highest-to-lowest for the UI display
     ladderChamps.sort((a, b) => b.score - a.score);
     proChamps.sort((a, b) => b.score - a.score);
 
