@@ -12,13 +12,14 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const ACTIVE_TOURNAMENTS = [
     'LCK 2026 Rounds 1-2',
     'LPL 2026 Split 2',
-    'LCS 2026 Spring',
-    'LEC 2026 Spring',
+    // 'LCS 2026 Spring',
+    // 'LEC 2026 Spring',
     'Esports World Cup 2026 Online Qualifier: Korea',
-    'Esports World Cup 2026 Online Qualifier: China',
-    'Esports World Cup 2026 Online Qualifier: EMEA',
+    //'Esports World Cup 2026 Online Qualifier: China',
+    //'Esports World Cup 2026 Online Qualifier: EMEA',
     'LCS 2026 Spring Playoffs',
-    'LEC 2026 Spring Playoffs'
+    'LEC 2026 Spring Playoffs',
+    'CBLOL 2026 Split 1 Playoffs'
 ];
 
 function extractCookies(response: Response): string {
