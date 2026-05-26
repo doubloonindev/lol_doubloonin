@@ -74,27 +74,33 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     // Sort the portfolio so their biggest bags are at the top
     portfolio.sort((a, b) => b.totalValue - a.totalValue);
-
-    // ✨ NEW: Calculate the exact pending amount including offline time
-    const balance = wallet?.balance || 0;
-    const dbPending = Number(wallet?.pending_payout || 0);
-
     // Calculate seconds elapsed since last checkpoint
     const lastCheckpoint = new Date(wallet?.last_checkpoint || new Date()).getTime();
     const secondsElapsed = (Date.now() - lastCheckpoint) / 1000;
 
-    // Add the offline earnings to the database pending amount
     const offlineEarnings = (dailyYield / 86400) * secondsElapsed;
-    const actualPendingPayout = dbPending + offlineEarnings;
+    const dbPending = Number(wallet?.pending_payout || 0);
+
+    let actualBalance = wallet?.balance || 0;
+    let actualPendingPayout = dbPending + offlineEarnings;
+
+    // ✨ Protect liquid balance and apply the -100 floor
+    if (actualPendingPayout > 0) {
+        const claimable = Math.trunc(actualPendingPayout);
+        actualBalance += claimable;
+        actualPendingPayout -= claimable;
+    } else {
+        actualPendingPayout = Math.max(-100, actualPendingPayout);
+    }
 
     return {
         profile: {
             email: user.email,
-            balance: balance,
+            balance: actualBalance,
             portfolioValue: totalPortfolioValue,
-            netWorth: balance + totalPortfolioValue,
+            netWorth: actualBalance + totalPortfolioValue,
             dailyYield: dailyYield,
-            pendingPayout: actualPendingPayout, // ✨ PASS TO FRONTEND
+            pendingPayout: actualPendingPayout,
             portfolio
         }
     };

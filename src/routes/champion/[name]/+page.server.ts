@@ -68,7 +68,11 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             bans: champion.ban_count || 0,
             wins: champion.win_count || 0,
             losses: champion.loss_count || 0,
-            price: champion.price || 0
+            price: champion.price || 0,
+            // ✨ ADD THIS: Safely sort the JSONB array and grab the top 3
+            topPlayers: (champion.top_players || [])
+                .sort((a: any, b: any) => (b.points || 0) - (a.points || 0))
+                .slice(0, 3)
         },
         userFinance: {
             balance: userBalance,

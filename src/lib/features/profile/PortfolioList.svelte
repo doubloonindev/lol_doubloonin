@@ -1,0 +1,190 @@
+<script lang="ts">
+    let { portfolio }: { portfolio: any[] } = $props();
+</script>
+
+<div class="portfolio-section">
+    <h2>Your Positions</h2>
+
+    {#if portfolio.length === 0}
+        <div class="empty-state">
+            <p>Your cargo hold is empty.</p>
+            <a href="/" class="market-link">Browse the Market</a>
+        </div>
+    {:else}
+        <div class="holdings-grid">
+            <div class="grid-header">
+                <div class="col-champ">Asset</div>
+                <div class="col-shares">Shares</div>
+                <div class="col-price">Avg Buy / Current</div>
+                <div class="col-value">Total Value</div>
+                <div class="col-yield">Daily Yield</div>
+            </div>
+
+            {#each portfolio as item}
+                <a
+                    href="/champion/{encodeURIComponent(item.name)}"
+                    class="holding-row"
+                >
+                    <div class="col-champ">
+                        <img src={item.image} alt={item.name} />
+                        <strong>{item.name}</strong>
+                    </div>
+                    <div class="col-shares">
+                        {item.shares}
+                    </div>
+                    <div class="col-price">
+                        <span class="avg">{item.avgBuyPrice}</span> →
+                        <span class="current">{item.currentPrice}</span>
+                    </div>
+                    <div class="col-value">
+                        {item.totalValue} DBL
+                    </div>
+                    <div
+                        class="col-yield"
+                        class:positive-text={item.dailyContribution > 0}
+                        class:negative-text={item.dailyContribution < 0}
+                    >
+                        {item.dailyContribution > 0
+                            ? "+"
+                            : ""}{item.dailyContribution} DBL
+                    </div>
+                </a>
+            {/each}
+        </div>
+    {/if}
+</div>
+
+<style>
+    .portfolio-section h2 {
+        border-bottom: 2px solid #374151;
+        padding-bottom: 15px;
+        margin-bottom: 20px;
+        color: white;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 60px;
+        background: #111827;
+        border-radius: 16px;
+        border: 1px dashed #374151;
+    }
+
+    .market-link {
+        display: inline-block;
+        margin-top: 15px;
+        padding: 12px 24px;
+        background: #d4af37;
+        color: #030712;
+        text-decoration: none;
+        font-weight: bold;
+        border-radius: 8px;
+    }
+
+    .holdings-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .grid-header {
+        display: flex;
+        padding: 0 20px 10px 20px;
+        color: #9ca3af;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        border-bottom: 1px solid #374151;
+    }
+
+    .holding-row {
+        display: flex;
+        align-items: center;
+        padding: 15px 20px;
+        background: #1f2937;
+        border-radius: 12px;
+        text-decoration: none;
+        color: white;
+        transition:
+            transform 0.2s,
+            background 0.2s;
+        border: 1px solid transparent;
+    }
+
+    .holding-row:hover {
+        background: #374151;
+        transform: scale(1.01);
+        border-color: #4b5563;
+    }
+
+    .col-champ {
+        flex: 2;
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        font-size: 1.1rem;
+    }
+    .col-shares {
+        flex: 1;
+        font-weight: bold;
+        font-size: 1.2rem;
+    }
+    .col-price {
+        flex: 1.5;
+        color: #9ca3af;
+    }
+    .col-value {
+        flex: 1;
+        font-weight: bold;
+    }
+    .col-yield {
+        flex: 1;
+        text-align: right;
+        font-weight: bold;
+    }
+
+    .col-champ img {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 2px solid #4b5563;
+    }
+
+    .col-price .avg {
+        color: #d1d5db;
+    }
+    .col-price .current {
+        color: #d4af37;
+        font-weight: bold;
+    }
+
+    .positive-text {
+        color: #10b981;
+    }
+    .negative-text {
+        color: #ef4444;
+    }
+
+    @media (max-width: 768px) {
+        .grid-header {
+            display: none;
+        }
+        .holding-row {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 20px;
+        }
+        .col-champ,
+        .col-shares,
+        .col-price,
+        .col-value,
+        .col-yield {
+            width: 100%;
+            text-align: left;
+        }
+        .col-yield {
+            text-align: left;
+        }
+    }
+</style>

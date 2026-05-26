@@ -5,6 +5,7 @@
     import ChampionHeader from "$lib/features/champions/details/ChampionHeader.svelte";
     import TradeTerminal from "$lib/features/champions/details/TradeTerminal.svelte";
     import ChampionStats from "$lib/features/champions/details/ChampionStats.svelte";
+    import TopContributors from "$lib/features/champions/details/TopContributors.svelte";
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -25,6 +26,8 @@
     <ChampionHeader {champ} />
 
     <ChampionStats {champ} />
+
+    <TopContributors players={champ.topPlayers} />
 
     <TradeTerminal
         championId={champ.id}

@@ -2,10 +2,11 @@
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
+    // ✨ OPTIMIZATION: Only request the exact 5 columns needed for the home page cards
     const { data, error } = await supabase
         .schema('lol')
         .from('champion_market_scores')
-        .select('*');
+        .select('champion_id, champion_name, payout, pro_market_score, ladder_market_score');
 
     if (error) {
         console.error("Error fetching market scores:", error);
@@ -20,25 +21,21 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const ladderChamps: any[] = [];
     const proChamps: any[] = [];
 
-    // 1. Separate champions with NO pro activity from those WITH pro activity
-    const activePro = data.filter(c => (c.pro_market_score || 0) > 41);
-    const inactivePro = data.filter(c => (c.pro_market_score || 0) <= 41);
+    const proScores = data.map(c => c.pro_market_score || 0);
+    const inactiveThreshold = Math.min(...proScores);
 
-    // 2. Rank the active Pro champions by their "Pro Affinity" 
-    // (How much higher is their Pro score compared to their Ladder score?)
+    const activePro = data.filter(c => (c.pro_market_score || 0) > inactiveThreshold);
+    const inactivePro = data.filter(c => (c.pro_market_score || 0) <= inactiveThreshold);
+
     activePro.sort((a, b) => {
         const aAffinity = (a.pro_market_score || 0) - (a.ladder_market_score || 0);
         const bAffinity = (b.pro_market_score || 0) - (b.ladder_market_score || 0);
-        return bAffinity - aAffinity; // Descending order
+        return bAffinity - aAffinity;
     });
 
-    // 3. Combine them back into a single allocation queue
     const allocationQueue = [...activePro, ...inactivePro];
-
-    // 4. Calculate exactly half the roster to ensure perfectly even columns
     const targetProCount = Math.floor(data.length / 2);
 
-    // 5. Deal them out! Top half goes to Pro, bottom half goes to Ladder
     allocationQueue.forEach((c, index) => {
         const champBase = {
             id: c.champion_id.toString(),
@@ -54,7 +51,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         }
     });
 
-    // 6. Finally, sort both columns highest-to-lowest for the UI display
     ladderChamps.sort((a, b) => b.score - a.score);
     proChamps.sort((a, b) => b.score - a.score);
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, tick } from "svelte";
     import ChampionCard from "$lib/features/champions/home/ChampionCard.svelte";
     import type { PageData } from "./$types";
 
@@ -35,6 +35,22 @@
                 c.name.toLowerCase().includes(searchQuery.toLowerCase()),
             ),
     );
+
+    // ✨ NEW: The Search Watcher
+    $effect(() => {
+        // By referencing searchQuery here, this effect fires on every keystroke
+        const q = searchQuery;
+
+        // tick() waits for Svelte to finish rendering the filtered DOM
+        tick().then(() => {
+            // If they are actively typing, snap the window to the top
+            if (q.length > 0) {
+                window.scrollTo({ top: 0, behavior: "auto" });
+            }
+            // Force the math to recalculate so the top result fades in and highlights!
+            handleScroll();
+        });
+    });
 
     function handleScroll() {
         const targetY = window.innerHeight / 2 + 80;

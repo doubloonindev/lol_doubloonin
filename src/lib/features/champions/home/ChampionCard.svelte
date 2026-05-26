@@ -3,8 +3,8 @@
         id,
         picture,
         name,
-        score, // ✨ Replaced "price" with "score"
-        payout, // Keeps payout
+        score,
+        payout,
         isPro = false,
         isActive = false,
         distance = 500,
@@ -20,6 +20,11 @@
     } = $props();
 
     let dynamicWidth = $derived(Math.max(75, 100 - distance / 16));
+
+    // ✨ NEW: Calculate opacity based on distance from the center.
+    // At 0 distance, it equals 1 (fully visible).
+    // By 400px away, it fades to exactly 0 (invisible).
+    let dynamicOpacity = $derived(Math.max(0, 1 - distance / 300));
 </script>
 
 <a
@@ -28,7 +33,11 @@
     class="champ-card"
     class:pro-card={isPro}
     class:active={isActive}
-    style="--card-width: {dynamicWidth}%;"
+    style="
+        --card-width: {dynamicWidth}%; 
+        --card-opacity: {dynamicOpacity};
+        pointer-events: {dynamicOpacity < 0.2 ? 'none' : 'auto'};
+    "
 >
     <img src={picture} alt={name} class="champ-avatar" />
 
@@ -48,8 +57,9 @@
 
 <style>
     .champ-card {
-        /* ✨ NEW: Use the JS variable by default */
         width: var(--card-width, 100%);
+        /* ✨ NEW: Bind the opacity to the dynamic JS variable */
+        opacity: var(--card-opacity, 1);
 
         position: relative;
         display: flex;
@@ -77,16 +87,16 @@
         background-color: #374151;
     }
 
-    /* ✨ UPDATED: Deep amber/gold highlighting for the Ladder side */
     .champ-card.active {
         transform: scale(1.15);
         background-color: #422006;
         border-color: #d97706;
         box-shadow: 0 0 20px rgba(217, 119, 6, 0.4);
         z-index: 10;
+        /* Force active cards to be fully opaque just in case */
+        opacity: 1;
     }
 
-    /* ✨ UPDATED: Warm bronze/orange highlighting for the Pro side */
     .pro-card.active {
         background-color: #451a03;
         border-color: #f59e0b;
@@ -125,7 +135,7 @@
 
     .champ-score {
         font-size: 0.9rem;
-        color: #d4af37; /* A subtle metallic gold text for the score */
+        color: #d4af37;
         white-space: nowrap;
         text-transform: uppercase;
         letter-spacing: 1px;
@@ -170,10 +180,9 @@
         color: #ef4444;
     }
 
-    /* ✨ NEW: Turn off the dynamic width on smaller screens */
     @media (max-width: 1100px) {
         .champ-card {
-            width: 60% !important; /* Overrides the variable */
+            width: 60% !important;
         }
     }
 </style>
