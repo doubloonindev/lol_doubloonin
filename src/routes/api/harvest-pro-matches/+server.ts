@@ -1,4 +1,3 @@
-// src/routes/api/harvest-pro-matches/+server.ts
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
@@ -7,20 +6,64 @@ const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-// ✨ THE SOURCE OF TRUTH: Add or remove tournaments here! 
-// The engine will automatically adjust its rotation math and test loops.
-const ACTIVE_TOURNAMENTS = [
-    'LCK 2026 Rounds 1-2',
-    'LPL 2026 Split 2',
-    // 'LCS 2026 Spring',
-    // 'LEC 2026 Spring',
-    'Esports World Cup 2026 Online Qualifier: Korea',
-    //'Esports World Cup 2026 Online Qualifier: China',
-    //'Esports World Cup 2026 Online Qualifier: EMEA',
-    'LCS 2026 Spring Playoffs',
-    'LEC 2026 Spring Playoffs',
-    'CBLOL 2026 Split 1 Playoffs'
-];
+interface TournamentPhase {
+    name: string;      // The exact name string required by Fandom Cargo
+    start: string;     // ISO Date String YYYY-MM-DD
+    end: string;       // ISO Date String YYYY-MM-DD
+}
+
+// ✨ THE SOURCE OF TRUTH: Structured schedule with group stages, splits, and playoffs.
+// The engine reads current dates and auto-phases these in and out!
+// ✨ THE SOURCE OF TRUTH: Structured schedule with exact Fandom naming conventions.
+const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
+    LCK: [
+        { name: 'LCK 2026 Road to MSI', start: '2026-06-06', end: '2026-06-25' },
+        { name: 'LCK 2026 Rounds 3-4', start: '2026-07-29', end: '2026-08-25' },
+        { name: 'LCK 2026 Season Play-In', start: '2026-08-26', end: '2026-08-28' },
+        { name: 'LCK 2026 Season Playoffs', start: '2026-08-29', end: '2026-09-30' }
+    ],
+    LPL: [
+        { name: 'LPL 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-20' }
+    ],
+    LCS: [
+        { name: 'LCS 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-20' }
+    ],
+    LEC: [
+        { name: 'LEC 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-20' }
+    ],
+    CBLOL: [
+        { name: 'CBLOL 2026 Split 1 Playoffs', start: '2026-05-09', end: '2026-06-15' }
+    ],
+    LCP: [
+        { name: 'LCP 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-20' },
+        { name: 'LCP 2026 Split 3', start: '2026-07-24', end: '2026-09-15' }
+    ],
+    INTERNATIONAL: [
+        { name: 'MSI 2026', start: '2026-06-28', end: '2026-07-14' },
+        { name: 'Esports World Cup 2026', start: '2026-07-15', end: '2026-08-15' },
+        { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
+        { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }
+    ]
+};
+
+// Helper function to extract currently alive tournaments based on the system date
+function getActiveTournaments(): string[] {
+    const now = new Date();
+    const activeList: string[] = [];
+
+    for (const region of Object.values(TOURNAMENT_SCHEDULE)) {
+        for (const phase of region) {
+            const startDate = new Date(phase.start);
+            const endDate = new Date(phase.end);
+            
+            // If today falls perfectly inside the tournament's operational window
+            if (now >= startDate && now <= endDate) {
+                activeList.push(phase.name);
+            }
+        }
+    }
+    return activeList;
+}
 
 function extractCookies(response: Response): string {
     return response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
@@ -67,7 +110,6 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
         console.log(`\n📡 Fetching ${tournamentName} matches from the last 1 day...`);
 
         const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
-        // const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
         const dateString = oneDayAgo.toISOString().replace('T', ' ').slice(0, 19);
 
         const url = new URL("https://lol.fandom.com/api.php");
@@ -154,7 +196,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
 }
 
 /* =====================================================================
-   PRODUCTION: 30-MINUTE ROTATION ENGINE
+   PRODUCTION: DYNAMIC 30-MINUTE ROTATION ENGINE
    ===================================================================== */
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
@@ -164,19 +206,22 @@ export async function GET({ request }: RequestEvent) {
     }
 
     try {
-        if (ACTIVE_TOURNAMENTS.length === 0) {
-            return json({ success: true, message: "No active tournaments to track." });
+        // ✨ DYNAMIC LOOKUP: Compute exactly who is playing right now
+        const activeTournaments = getActiveTournaments();
+
+        if (activeTournaments.length === 0) {
+            console.log("💤 No matches or tournaments scheduled for active tracking today.");
+            return json({ success: true, message: "No active tournaments to track right now." });
         }
 
-        // ✨ UPDATED: Dynamically uses the array length to determine the modulo limit!
+        // Use the modulo scheduler against the live active list length
         const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
-        const regionIndex = totalThirtyMinSegments % ACTIVE_TOURNAMENTS.length;
+        const regionIndex = totalThirtyMinSegments % activeTournaments.length;
+        const targetTournament = activeTournaments[regionIndex];
 
-        // ✨ UPDATED: Selects the tournament directly from the array instead of a switch block
-        const targetTournament = ACTIVE_TOURNAMENTS[regionIndex];
-
-        console.log(`🚀 Triggering 30-minute interval window (Segment ID: ${totalThirtyMinSegments})...`);
-        console.log(`🎯 Routing engine selected: ${targetTournament} (${regionIndex + 1}/${ACTIVE_TOURNAMENTS.length})`);
+        console.log(`🚀 Triggering interval window (Segment ID: ${totalThirtyMinSegments})...`);
+        console.log(`🎯 Active Queue Contains: [${activeTournaments.join(', ')}]`);
+        console.log(`🎯 Routing engine selected: ${targetTournament} (${regionIndex + 1}/${activeTournaments.length})`);
 
         const authCookie = await authenticateFandom();
 
@@ -204,45 +249,10 @@ export async function GET({ request }: RequestEvent) {
 
         return json({
             success: true,
-            message: `Interval sequence completed successfully for ${targetTournament}.`
+            message: `Interval sequence completed successfully for active tournament: ${targetTournament}.`
         });
     } catch (error: any) {
         console.error("Pipeline segment execution crashed:", error);
         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
     }
 }
-
-// /* =====================================================================
-//    TESTING: FETCH ALL TOURNAMENTS AT ONCE
-//    ===================================================================== */
-// export async function GET({ request }: RequestEvent) {
-//     const authHeader = request.headers.get('Authorization');
-
-//     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
-//         return json({ error: 'Unauthorized' }, { status: 401 });
-//     }
-
-//     try {
-//         console.log("🚀 [TEST MODE] Starting mass pro match pipeline for ALL regions...");
-//         const authCookie = await authenticateFandom();
-
-//         // ✨ UPDATED: The test engine now loops cleanly through the master array
-//         for (const tournament of ACTIVE_TOURNAMENTS) {
-//             console.log(`\n▶️ Starting fetch for: ${tournament}`);
-//             await fetchTournamentMatches(tournament, authCookie);
-
-//             console.log(`⏸️ Sleeping for 3 seconds before next region...`);
-//             await sleep(3000);
-//         }
-
-//         console.log("\n🎉 [TEST MODE] Mass Pipeline Complete!");
-
-//         return json({
-//             success: true,
-//             message: `Mass Pipeline executed successfully for all ${ACTIVE_TOURNAMENTS.length} tournaments.`
-//         });
-//     } catch (error: any) {
-//         console.error("Pipeline failed to start:", error);
-//         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
-//     }
-// }
