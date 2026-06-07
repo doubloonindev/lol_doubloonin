@@ -6,11 +6,13 @@
         balance,
         dailyYield,
         pendingPayout,
+        isCapped = false, // ✨ NEW: Receive the capped state
     }: {
         netWorth: number;
         balance: number;
         dailyYield: number;
         pendingPayout: number;
+        isCapped?: boolean;
     } = $props();
 
     let yieldPerMs = $derived(dailyYield / 86400000);
@@ -23,14 +25,14 @@
     });
 
     $effect(() => {
-        // Run the ticker for both positive and negative yields, only stopping if it's exactly 0
-        if (dailyYield === 0) return;
+        // ✨ UPDATED: Stop the ticker if they hit the 7-day cap OR if yield is 0
+        if (dailyYield === 0 || isCapped) return;
 
         const ticker = setInterval(() => {
             const elapsedMs = Date.now() - lastSyncTime;
             const currentMath = pendingPayout + elapsedMs * yieldPerMs;
 
-            // ✨ Stop the ticker exactly at -100
+            // Stop the ticker exactly at -100
             visualPendingPayout = Math.max(-100, currentMath);
         }, 50);
 
@@ -51,7 +53,7 @@
         <p class="subtext">Available to Trade</p>
     </div>
 
-    <div class="overview-card highlight">
+    <div class="overview-card highlight" class:vault-full={isCapped}>
         <h3>Pending Ledger</h3>
         <span
             class="big-number"
@@ -61,6 +63,10 @@
             {visualPendingPayout > 0 ? "+" : ""}{visualPendingPayout.toFixed(4)}
             <span>DBL</span>
         </span>
+
+        {#if isCapped}
+            <div class="cap-warning">⚠️ Vault Full! Claim to resume earning.</div>
+        {/if}
 
         <form
             method="POST"
@@ -99,6 +105,14 @@
     .overview-card.highlight {
         background: rgba(212, 175, 55, 0.1);
         border-color: rgba(212, 175, 55, 0.4);
+        transition: all 0.3s ease;
+    }
+
+    /* ✨ NEW: Vault Full Styles */
+    .overview-card.vault-full {
+        background: rgba(245, 158, 11, 0.1);
+        border-color: #f59e0b;
+        box-shadow: 0 0 15px rgba(245, 158, 11, 0.15);
     }
 
     .overview-card h3 {
@@ -114,6 +128,7 @@
         font-weight: bold;
         color: white;
         line-height: 1;
+        transition: color 0.3s ease;
     }
 
     .big-number span {
@@ -126,10 +141,32 @@
         color: #d4af37;
     }
 
+    /* ✨ NEW: Vault Full Text Color */
+    .overview-card.vault-full .big-number {
+        color: #f59e0b;
+        text-shadow: 0 0 10px rgba(245, 158, 11, 0.3);
+    }
+
     .subtext {
         margin: 15px 0 0 0;
         color: #6b7280;
         font-size: 0.9rem;
+    }
+
+    /* ✨ NEW: Pulsing Warning Text */
+    .cap-warning {
+        color: #f59e0b;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        margin-top: 10px;
+        font-weight: bold;
+        text-align: center;
+        animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
     }
 
     .redeem-btn {

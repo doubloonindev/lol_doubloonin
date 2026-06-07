@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     // 2. Fetch liquid Doubloons
     const { data: wallet } = await supabase
         .from('user_wallets')
-        .select('balance, pending_payout, last_checkpoint') // ✨ ADDED COLUMNS
+        .select('balance, pending_payout, last_checkpoint')
         .eq('id', userId)
         .single();
 
@@ -71,45 +71,47 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             });
         }
     }
+    
+
 
     // Sort the portfolio so their biggest bags are at the top
     portfolio.sort((a, b) => b.totalValue - a.totalValue);
-    // Calculate seconds elapsed since last checkpoint
-    const lastCheckpoint = new Date(wallet?.last_checkpoint || new Date()).getTime();
+
+  const lastCheckpoint = new Date(wallet?.last_checkpoint || new Date()).getTime();
     const secondsElapsed = (Date.now() - lastCheckpoint) / 1000;
 
-    const offlineEarnings = (dailyYield / 86400) * secondsElapsed;
+    const MAX_OFFLINE_SECONDS = 10 * 24 * 60 * 60;
+    const isCapped = secondsElapsed >= MAX_OFFLINE_SECONDS; // ✨ NEW: Check if they hit the limit
+    const cappedSeconds = Math.min(secondsElapsed, MAX_OFFLINE_SECONDS);
+
+    // Calculate offline earnings based on the capped timeline
+    const offlineEarnings = (dailyYield / 86400) * cappedSeconds;
     const dbPending = Number(wallet?.pending_payout || 0);
 
-    let actualBalance = wallet?.balance || 0;
+    const actualBalance = wallet?.balance || 0;
     let actualPendingPayout = dbPending + offlineEarnings;
 
-    // ✨ Protect liquid balance and apply the -100 floor
-    if (actualPendingPayout > 0) {
-        const claimable = Math.trunc(actualPendingPayout);
-        actualBalance += claimable;
-        actualPendingPayout -= claimable;
-    } else {
+    // Apply the lower floor protection for toxic/negative portfolios
+    if (actualPendingPayout < 0) {
         actualPendingPayout = Math.max(-100, actualPendingPayout);
     }
 
     return {
         profile: {
             email: user.email,
-            balance: actualBalance,
+            balance: actualBalance, // Balance stays clean and unchanged until redemption
             portfolioValue: totalPortfolioValue,
             netWorth: actualBalance + totalPortfolioValue,
             dailyYield: dailyYield,
-            pendingPayout: actualPendingPayout,
-            portfolio
+            pendingPayout: actualPendingPayout, // Accumulates whole numbers + decimals completely
+            portfolio,
+            isCapped
         }
     };
 };
 
-// ✨ NEW: SvelteKit Form Actions to handle the payout claim
 export const actions: Actions = {
     redeem: async ({ locals: { supabase } }) => {
-        // Call the RPC function using the secure server-side client
         const { data: response, error: dbError } = await supabase.rpc('claim_payout');
 
         if (dbError) {
@@ -117,7 +119,6 @@ export const actions: Actions = {
             return fail(400, { error: dbError.message });
         }
 
-        // Return the success data back to the frontend
         return {
             success: true,
             claimedAmount: response.claimed_amount,
