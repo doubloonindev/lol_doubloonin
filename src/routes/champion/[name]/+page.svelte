@@ -27,7 +27,7 @@
 
     <ChampionStats {champ} />
 
-    <TopContributors players={champ.topPlayers} />
+    <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
 
     <TradeTerminal
         championId={champ.id}

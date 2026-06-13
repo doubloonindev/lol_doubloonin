@@ -9,56 +9,52 @@
 
     let activeLadderId = $state("");
     let activeProId = $state("");
-    let activeMobileId = $state(""); // ✨ NEW: Tracker for the mobile list
+    let activeMobileId = $state("");
 
     let ladderDistances = $state<Record<string, number>>({});
     let proDistances = $state<Record<string, number>>({});
-    let mobileDistances = $state<Record<string, number>>({}); // ✨ NEW
+    let mobileDistances = $state<Record<string, number>>({});
 
+    // ✨ UPDATED: Search against BOTH displayName and apiName
     let filteredLadder = $derived(
         data.ladderChamps.filter((c) =>
-            c.name.toLowerCase().includes(searchQuery.toLowerCase()),
+            c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
         ),
     );
 
     let filteredPro = $derived(
         data.proChamps.filter((c) =>
-            c.name.toLowerCase().includes(searchQuery.toLowerCase()),
+            c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
         ),
     );
 
-    // ✨ NEW: Combine both arrays and sort by highest payout for the mobile view
     let combinedChamps = $derived(
         [...data.ladderChamps, ...data.proChamps]
             .sort((a, b) => b.payout - a.payout)
             .filter((c) =>
-                c.name.toLowerCase().includes(searchQuery.toLowerCase()),
+                c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
             ),
     );
 
-    // ✨ NEW: The Search Watcher
     $effect(() => {
-        // By referencing searchQuery here, this effect fires on every keystroke
         const q = searchQuery;
-
-        // tick() waits for Svelte to finish rendering the filtered DOM
         tick().then(() => {
-            // If they are actively typing, snap the window to the top
             if (q.length > 0) {
                 window.scrollTo({ top: 0, behavior: "auto" });
             }
-            // Force the math to recalculate so the top result fades in and highlights!
             handleScroll();
         });
     });
 
     function handleScroll() {
+        // ... (Keep your exact handleScroll math here)
         const targetY = window.innerHeight / 2 + 80;
 
         const processColumn = (containerClass: string) => {
-            const cards = document.querySelectorAll(
-                `.${containerClass} [data-id]`,
-            );
+            const cards = document.querySelectorAll(`.${containerClass} [data-id]`);
             let closestId = "";
             let minDistance = Infinity;
             const newDistances: Record<string, number> = {};
@@ -91,7 +87,6 @@
         activeProId = proResult.activeId;
         proDistances = proResult.distances;
 
-        // ✨ NEW: Process the mobile single column
         const mobileResult = processColumn("mobile-list");
         activeMobileId = mobileResult.activeId;
         mobileDistances = mobileResult.distances;
@@ -131,7 +126,7 @@
                 {#each filteredLadder as champ (champ.id)}
                     <ChampionCard
                         id={champ.id}
-                        name={champ.name}
+                        name={champ.displayName} 
                         picture={champ.image}
                         score={champ.score}
                         payout={champ.payout}
@@ -147,7 +142,7 @@
                 {#each filteredPro as champ (champ.id)}
                     <ChampionCard
                         id={champ.id}
-                        name={champ.name}
+                        name={champ.displayName}
                         picture={champ.image}
                         score={champ.score}
                         payout={champ.payout}
@@ -166,7 +161,7 @@
                 {#each combinedChamps as champ (champ.id)}
                     <ChampionCard
                         id={champ.id}
-                        name={champ.name}
+                        name={champ.displayName}
                         picture={champ.image}
                         score={champ.score}
                         payout={champ.payout}

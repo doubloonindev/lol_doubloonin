@@ -2,17 +2,18 @@
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
-    // ✨ OPTIMIZATION: Only request the exact 5 columns needed for the home page cards
+    // ✨ OPTIMIZATION: Now requesting 6 columns, including champion_alias
     const { data, error } = await supabase
         .schema('lol')
         .from('champion_market_scores')
-        .select('champion_id, champion_name, payout, pro_market_score, ladder_market_score');
+        .select('champion_id, champion_name, champion_alias, payout, pro_market_score, ladder_market_score');
 
     if (error) {
         console.error("Error fetching market scores:", error);
         return { ladderChamps: [], proChamps: [] };
     }
 
+    // This still safely relies on the strict API name
     const getRiotImageUrl = (name: string) => {
         const cleanName = name.replace(/[^a-zA-Z0-9]/g, '');
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
@@ -39,7 +40,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     allocationQueue.forEach((c, index) => {
         const champBase = {
             id: c.champion_id.toString(),
-            name: c.champion_name,
+            // ✨ NEW: Keep the raw API name for background searches
+            apiName: c.champion_name, 
+            // ✨ NEW: Fallback to champion_name if alias is null
+            displayName: c.champion_alias || c.champion_name, 
             image: getRiotImageUrl(c.champion_name),
             payout: c.payout || 0
         };
@@ -51,8 +55,8 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         }
     });
 
-    ladderChamps.sort((a, b) => b.score - a.score);
-    proChamps.sort((a, b) => b.score - a.score);
+    ladderChamps.sort((a, b) => b.payout - a.payout);
+    proChamps.sort((a, b) => b.payout - a.payout);
 
     return {
         ladderChamps,

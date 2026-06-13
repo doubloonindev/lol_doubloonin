@@ -43,7 +43,7 @@
 
     <div class="champ-info">
         <span class="champ-name">{name}</span>
-        <span class="champ-score">Score: {score}</span>
+        <span class="champ-score">{payout > 0 ? "+" : ""}{payout} doubs/day</span>
     </div>
 
     <div
@@ -51,7 +51,7 @@
         class:positive={payout > 0}
         class:negative={payout < 0}
     >
-        {payout > 0 ? "+" : ""}{payout} DBL
+        <!-- {payout > 0 ? "+" : ""}{payout} DBL -->
     </div>
 </a>
 
