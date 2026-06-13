@@ -2,7 +2,7 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
-import { fetchRiot } from '../fetch-riot';
+import { fetchRiot } from '../../fetch-riot';
 
 // 1. Validate environment variables
 if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
