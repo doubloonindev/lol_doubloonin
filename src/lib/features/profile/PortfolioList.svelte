@@ -22,12 +22,12 @@
 
             {#each portfolio as item}
                 <a
-                    href="/champion/{encodeURIComponent(item.name)}"
+                    href="/champion/{encodeURIComponent(item.alias)}"
                     class="holding-row"
                 >
                     <div class="col-champ">
                         <img src={item.image} alt={item.name} />
-                        <strong>{item.name}</strong>
+                        <strong>{item.name}</strong> 
                     </div>
                     <div class="col-shares">
                         {item.shares}
@@ -44,9 +44,7 @@
                         class:positive-text={item.dailyContribution > 0}
                         class:negative-text={item.dailyContribution < 0}
                     >
-                        {item.dailyContribution > 0
-                            ? "+"
-                            : ""}{item.dailyContribution} DBL
+                        {item.dailyContribution > 0 ? "+" : ""}{item.dailyContribution} DBL
                     </div>
                 </a>
             {/each}

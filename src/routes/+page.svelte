@@ -125,11 +125,7 @@
             <div class="champ-list">
                 {#each filteredLadder as champ (champ.id)}
                     <ChampionCard
-                        id={champ.id}
-                        name={champ.displayName} 
-                        picture={champ.image}
-                        score={champ.score}
-                        payout={champ.payout}
+                        {...champ} 
                         isActive={activeLadderId === champ.id}
                         distance={ladderDistances[champ.id] ?? 500}
                     />
@@ -141,11 +137,7 @@
             <div class="champ-list">
                 {#each filteredPro as champ (champ.id)}
                     <ChampionCard
-                        id={champ.id}
-                        name={champ.displayName}
-                        picture={champ.image}
-                        score={champ.score}
-                        payout={champ.payout}
+                        {...champ}
                         isPro={true}
                         isActive={activeProId === champ.id}
                         distance={proDistances[champ.id] ?? 500}
@@ -153,18 +145,12 @@
                 {/each}
             </div>
         </div>
-    </div>
-
-    <div class="mobile-view mobile-only">
+    </div> <div class="mobile-view mobile-only">
         <div class="mobile-list">
             <div class="champ-list">
                 {#each combinedChamps as champ (champ.id)}
                     <ChampionCard
-                        id={champ.id}
-                        name={champ.displayName}
-                        picture={champ.image}
-                        score={champ.score}
-                        payout={champ.payout}
+                        {...champ}
                         isActive={activeMobileId === champ.id}
                         distance={mobileDistances[champ.id] ?? 500}
                     />
@@ -172,7 +158,7 @@
             </div>
         </div>
     </div>
-</div>
+</div> 
 
 <style>
     :global(body) {

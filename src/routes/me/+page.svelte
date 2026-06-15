@@ -4,6 +4,7 @@
     import ProfileHeader from "$lib/features/profile/ProfileHeader.svelte";
     import FinancialOverview from "$lib/features/profile/FinancialOverview.svelte";
     import PortfolioList from "$lib/features/profile/PortfolioList.svelte";
+    import TransactionHistory from "$lib/features/profile/TransactionHistory.svelte";
 
     let { data }: { data: PageData } = $props();
     let profile = $derived(data.profile);
@@ -20,6 +21,8 @@
     />
 
     <PortfolioList portfolio={profile.portfolio} />
+
+    <TransactionHistory transactions={profile.transactions} />
 </div>
 
 <style>

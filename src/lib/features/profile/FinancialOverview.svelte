@@ -6,7 +6,7 @@
         balance,
         dailyYield,
         pendingPayout,
-        isCapped = false, // ✨ NEW: Receive the capped state
+        isCapped = false,
     }: {
         netWorth: number;
         balance: number;
@@ -16,24 +16,26 @@
     } = $props();
 
     let yieldPerMs = $derived(dailyYield / 86400000);
-    let visualPendingPayout = $state(pendingPayout);
-    let lastSyncTime = $state(Date.now());
+    
+    // ✨ THE FIX: Initialize at 0 to kill the Svelte compiler warning
+    let visualPendingPayout = $state(0);
 
     $effect(() => {
+        // Instantly sync the visual state
         visualPendingPayout = pendingPayout;
-        lastSyncTime = Date.now();
-    });
 
-    $effect(() => {
-        // ✨ UPDATED: Stop the ticker if they hit the 7-day cap OR if yield is 0
+        // Abort the ticker if there is nothing to earn or the vault is full
         if (dailyYield === 0 || isCapped) return;
 
-        const ticker = setInterval(() => {
-            const elapsedMs = Date.now() - lastSyncTime;
-            const currentMath = pendingPayout + elapsedMs * yieldPerMs;
+        // Lock in the starting line variables
+        const startPayout = pendingPayout;
+        const startTime = Date.now();
 
-            // Stop the ticker exactly at -100
-            visualPendingPayout = Math.max(-100, currentMath);
+        const ticker = setInterval(() => {
+            const elapsedMs = Date.now() - startTime;
+            
+            // Calculate strictly from the starting point
+            visualPendingPayout = Math.max(-100, startPayout + (elapsedMs * yieldPerMs));
         }, 50);
 
         return () => clearInterval(ticker);

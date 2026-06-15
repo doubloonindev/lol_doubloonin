@@ -40,10 +40,12 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     allocationQueue.forEach((c, index) => {
         const champBase = {
             id: c.champion_id.toString(),
-            // ✨ NEW: Keep the raw API name for background searches
-            apiName: c.champion_name, 
-            // ✨ NEW: Fallback to champion_name if alias is null
-            displayName: c.champion_alias || c.champion_name, 
+            apiName: c.champion_name, // Kept strictly for background Riot API images
+            
+            // ✨ STRICT ALIAS USAGE:
+            displayName: c.champion_alias, 
+            alias: c.champion_alias, 
+            
             image: getRiotImageUrl(c.champion_name),
             payout: c.payout || 0
         };

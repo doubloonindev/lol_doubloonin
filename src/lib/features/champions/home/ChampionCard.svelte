@@ -1,8 +1,9 @@
 <script lang="ts">
     let {
         id,
-        picture,
-        name,
+        image,         // ✨ UPDATED: Matches the server's 'image' key
+        displayName,   // ✨ UPDATED: Matches the server's 'displayName' key
+        alias,         // ✨ NEW: Specifically grabbed for the URL route!
         score,
         payout,
         isPro = false,
@@ -10,8 +11,9 @@
         distance = 500,
     }: {
         id: string;
-        picture: string;
-        name: string;
+        image: string;
+        displayName: string;
+        alias: string;
         score: number;
         payout: number;
         isPro?: boolean;
@@ -20,15 +22,11 @@
     } = $props();
 
     let dynamicWidth = $derived(Math.max(75, 100 - distance / 16));
-
-    // ✨ NEW: Calculate opacity based on distance from the center.
-    // At 0 distance, it equals 1 (fully visible).
-    // By 400px away, it fades to exactly 0 (invisible).
     let dynamicOpacity = $derived(Math.max(0, 1 - distance / 300));
 </script>
 
 <a
-    href="/champion/{encodeURIComponent(name)}"
+    href="/champion/{encodeURIComponent(alias)}"
     data-id={id}
     class="champ-card"
     class:pro-card={isPro}
@@ -39,10 +37,10 @@
         pointer-events: {dynamicOpacity < 0.2 ? 'none' : 'auto'};
     "
 >
-    <img src={picture} alt={name} class="champ-avatar" />
+    <img src={image} alt={displayName} class="champ-avatar" />
 
     <div class="champ-info">
-        <span class="champ-name">{name}</span>
+        <span class="champ-name">{displayName}</span>
         <span class="champ-score">{payout > 0 ? "+" : ""}{payout} doubs/day</span>
     </div>
 
@@ -51,8 +49,7 @@
         class:positive={payout > 0}
         class:negative={payout < 0}
     >
-        <!-- {payout > 0 ? "+" : ""}{payout} DBL -->
-    </div>
+        </div>
 </a>
 
 <style>

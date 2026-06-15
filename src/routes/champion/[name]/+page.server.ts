@@ -3,21 +3,21 @@ import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals: { supabase } }) => {
-    // 1. Extract and decode the champion name from the URL
-    const championName = decodeURIComponent(params.name);
 
-    // 2. Fetch the specific champion from the database by NAME or ALIAS
-// 2. Fetch the specific champion from the database strictly by ALIAS
+    // 1. Grab the alias from the URL
+    const championAlias = params.name;
+
+    // 2. Strictly search ONLY the alias column
     const { data: champion, error: dbError } = await supabase
         .schema('lol')
         .from('champion_market_scores')
         .select('*')
-        .ilike('champion_alias', championName) 
+        .ilike('champion_alias', championAlias) 
         .single();
 
-    if (dbError || !champion) {
+    if (dbError) {
         console.error("Failed to fetch champion:", dbError);
-        throw error(404, 'Champion not found in the market data.');
+        throw error(404, 'Champion not found on the market exchange.');
     }
 
     // This strictly uses the raw API name from the database, so your images never break!
