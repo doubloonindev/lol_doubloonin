@@ -26,7 +26,7 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'LPL 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-15' }
     ],
     LCS: [
-        { name: 'LCS 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-15' }
+        { name: 'LCS 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-18' }
     ],
     LEC: [
         { name: 'LEC 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-8' }
