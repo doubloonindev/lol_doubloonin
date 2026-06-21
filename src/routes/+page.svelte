@@ -1,295 +1,117 @@
 <script lang="ts">
-    import { onMount, tick } from "svelte";
     import ChampionCard from "$lib/features/champions/home/ChampionCard.svelte";
+    import MarketArch from "$lib/features/champions/home/MarketArch.svelte";
+    import SearchBar from "$lib/features/champions/home/SearchBar.svelte";
+    // ✨ IMPORT THE NEW MOVERS COMPONENT
+    import MarketMovers from "$lib/features/champions/home/MarketMovers.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
 
     let searchQuery = $state("");
 
-    let activeLadderId = $state("");
-    let activeProId = $state("");
-    let activeMobileId = $state("");
-
-    let ladderDistances = $state<Record<string, number>>({});
-    let proDistances = $state<Record<string, number>>({});
-    let mobileDistances = $state<Record<string, number>>({});
-
-    // ✨ UPDATED: Search against BOTH displayName and apiName
-    let filteredLadder = $derived(
-        data.ladderChamps.filter((c) =>
-            c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
-        ),
-    );
-
-    let filteredPro = $derived(
-        data.proChamps.filter((c) =>
-            c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
-        ),
-    );
-
     let combinedChamps = $derived(
+        [...data.ladderChamps, ...data.proChamps].sort((a, b) => b.payout - a.payout)
+    );
+
+    let searchResults = $derived(
         [...data.ladderChamps, ...data.proChamps]
             .sort((a, b) => b.payout - a.payout)
             .filter((c) =>
-                c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
-            ),
+                searchQuery && (
+                    c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
+                )
+            )
     );
-
-    $effect(() => {
-        const q = searchQuery;
-        tick().then(() => {
-            if (q.length > 0) {
-                window.scrollTo({ top: 0, behavior: "auto" });
-            }
-            handleScroll();
-        });
-    });
-
-    function handleScroll() {
-        // ... (Keep your exact handleScroll math here)
-        const targetY = window.innerHeight / 2 + 80;
-
-        const processColumn = (containerClass: string) => {
-            const cards = document.querySelectorAll(`.${containerClass} [data-id]`);
-            let closestId = "";
-            let minDistance = Infinity;
-            const newDistances: Record<string, number> = {};
-
-            cards.forEach((card) => {
-                const rect = card.getBoundingClientRect();
-                const cardCenter = rect.top + rect.height / 2;
-                const dist = Math.abs(targetY - cardCenter);
-                const id = card.getAttribute("data-id") || "";
-
-                newDistances[id] = dist;
-
-                if (dist < minDistance) {
-                    minDistance = dist;
-                    closestId = id;
-                }
-            });
-
-            return {
-                activeId: minDistance < 120 ? closestId : "",
-                distances: newDistances,
-            };
-        };
-
-        const ladderResult = processColumn("ladder-list");
-        activeLadderId = ladderResult.activeId;
-        ladderDistances = ladderResult.distances;
-
-        const proResult = processColumn("pro-list");
-        activeProId = proResult.activeId;
-        proDistances = proResult.distances;
-
-        const mobileResult = processColumn("mobile-list");
-        activeMobileId = mobileResult.activeId;
-        mobileDistances = mobileResult.distances;
-    }
-
-    onMount(() => {
-        handleScroll();
-    });
 </script>
 
-<svelte:window onscroll={handleScroll} />
-
-<div class="column-label ladder-label desktop-only">
-    <span class="label-accent">⬡</span>
-    Top Ladder
-</div>
-
-<div class="column-label pro-label desktop-only">
-    Top Pro
-    <span class="label-accent">⬡</span>
-</div>
-
 <div class="market-dashboard">
-    <div class="fixed-center-hub">
-        <h1>Champion Market</h1>
-        <input
-            type="text"
-            placeholder="Search champions..."
-            bind:value={searchQuery}
-            class="search-bar"
-        />
-    </div>
+    <div class="dashboard-core">
+        <h1>Captain's Ledger</h1>
 
-    <div class="split-view desktop-only">
-        <div class="side-list ladder-list">
-            <div class="champ-list">
-                {#each filteredLadder as champ (champ.id)}
+        {#if !searchQuery}
+            <MarketArch champions={combinedChamps} />
+        {/if}
+        
+        <SearchBar bind:searchQuery={searchQuery} />
+
+        {#if !searchQuery}
+            <MarketMovers 
+                topGainers={data.topGainers} 
+                biggestLosers={data.biggestLosers} 
+            />
+        {:else}
+            <div class="search-results">
+                {#each searchResults as champ (champ.id)}
                     <ChampionCard
                         {...champ} 
-                        isActive={activeLadderId === champ.id}
-                        distance={ladderDistances[champ.id] ?? 500}
+                        isActive={false}
+                        distance={0}
                     />
                 {/each}
+                
+                {#if searchResults.length === 0}
+                    <div class="empty-state">No crew members found.</div>
+                {/if}
             </div>
-        </div>
-
-        <div class="side-list pro-list">
-            <div class="champ-list">
-                {#each filteredPro as champ (champ.id)}
-                    <ChampionCard
-                        {...champ}
-                        isPro={true}
-                        isActive={activeProId === champ.id}
-                        distance={proDistances[champ.id] ?? 500}
-                    />
-                {/each}
-            </div>
-        </div>
-    </div> <div class="mobile-view mobile-only">
-        <div class="mobile-list">
-            <div class="champ-list">
-                {#each combinedChamps as champ (champ.id)}
-                    <ChampionCard
-                        {...champ}
-                        isActive={activeMobileId === champ.id}
-                        distance={mobileDistances[champ.id] ?? 500}
-                    />
-                {/each}
-            </div>
-        </div>
+        {/if}
     </div>
 </div> 
 
 <style>
     :global(body) {
-        background-color: #030712;
+        background-color: #050b14;
+        background-image: radial-gradient(circle at 50% 0%, #101c2e 0%, #050b14 70%);
         margin: 0;
-    }
-
-    .column-label {
-        position: fixed;
-        top: 20px;
-        z-index: 60;
-        font-size: 1.2rem;
-        font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 2px;
-        color: #d4af37;
-        background: rgba(3, 7, 18, 0.7);
-        backdrop-filter: blur(8px);
-        padding: 10px 20px;
-        border-radius: 8px;
-        border: 1px solid rgba(212, 175, 55, 0.3);
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        pointer-events: none;
-    }
-
-    .label-accent {
-        color: rgba(212, 175, 55, 0.5);
-        font-size: 0.9rem;
-    }
-
-    .ladder-label {
-        left: 5%;
-    }
-    .pro-label {
-        right: 5%;
+        min-height: 100vh;
     }
 
     .market-dashboard {
-        max-width: 1800px;
+        max-width: 1200px;
         margin: 0 auto;
-        font-family:
-            system-ui,
-            -apple-system,
-            sans-serif;
+        font-family: system-ui, -apple-system, sans-serif;
         color: #e5e7eb;
-        padding-top: 50vh;
-        padding-bottom: 50vh;
+        padding: 40px 20px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        min-height: calc(100vh - 80px); 
     }
 
-    .fixed-center-hub {
-        position: fixed;
-        top: 20%;
-        left: 50%;
-        transform: translate(-50%, -50%);
+    .dashboard-core {
         width: 100%;
-        max-width: 500px;
-        z-index: 50;
+        max-width: 700px;
+        text-align: center;
+        margin-top: 2vh;
+    }
+
+    .dashboard-core h1 {
+        font-size: 3rem;
+        margin-top: 0;
+        margin-bottom: 20px;
+        color: #f1e0c6; 
+        font-family: Georgia, serif; 
+        letter-spacing: 2px;
+        text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    }
+
+    /* Movers CSS blocks have been moved to the new component */
+
+    .search-results {
+        margin-top: 40px;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 20px;
+        text-align: left;
+    }
+
+    .empty-state {
+        grid-column: 1 / -1;
         text-align: center;
         padding: 40px;
-        border-radius: 20px;
-        pointer-events: auto;
-    }
-
-    .fixed-center-hub h1 {
-        font-size: 2.5rem;
-        margin-top: 0;
-        margin-bottom: 25px;
-        color: #ffffff;
-    }
-
-    .search-bar {
-        width: 100%;
-        padding: 15px 20px;
+        color: #8d7b68;
+        font-style: italic;
         font-size: 1.1rem;
-        border-radius: 30px;
-        border: 2px solid #3b82f6;
-        background-color: #1f2937;
-        color: white;
-        outline: none;
-    }
-
-    .search-bar:focus {
-        border-color: #60a5fa;
-        box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
-    }
-
-    .split-view {
-        display: flex;
-        justify-content: space-between;
-        padding: 0 5%;
-        pointer-events: none;
-    }
-
-    .side-list {
-        width: 100%;
-        max-width: 350px;
-        pointer-events: auto;
-    }
-
-    .champ-list {
-        display: flex;
-        flex-direction: column;
-        gap: 15px;
-    }
-
-    /* ✨ NEW: Mobile view styling */
-    .mobile-view {
-        display: none; /* Hidden by default on large screens */
-        padding: 0 5%;
-        pointer-events: auto;
-    }
-
-    .mobile-list {
-        width: 100%;
-        max-width: 400px;
-        margin: 0 auto;
-    }
-
-    /* ✨ NEW: Responsive breakpoints */
-    @media (max-width: 768px) {
-        .desktop-only {
-            display: none !important;
-        }
-        .mobile-only {
-            display: block !important;
-        }
-        .fixed-center-hub {
-            /* Adjust the header up slightly for mobile */
-            top: 15%;
-        }
     }
 </style>

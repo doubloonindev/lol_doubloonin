@@ -1,64 +1,37 @@
 <script lang="ts">
-    let {
-        value = $bindable(),
-    }: {
-        value: string;
-    } = $props();
+    // ✨ $bindable() tells Svelte to two-way sync this variable with the parent page
+    let { searchQuery = $bindable() }: { searchQuery: string } = $props();
 </script>
 
-<input type="text" placeholder="Search..." bind:value class="search-bar" />
+<input
+    type="text"
+    placeholder="Search the crew..."
+    bind:value={searchQuery}
+    class="search-bar"
+/>
 
 <style>
     .search-bar {
         width: 100%;
-        padding: 15px 20px;
+        padding: 18px 24px;
         font-size: 1.2rem;
-        color: white;
+        border-radius: 8px;
+        border: 3px solid #5d4037;
+        background-color: #1e1b18; 
+        color: #f1e0c6;
         outline: none;
+        box-shadow: inset 0 0 10px rgba(0,0,0,0.5), 0 6px 15px rgba(0,0,0,0.4);
         box-sizing: border-box;
-        text-align: center;
-
-        background: transparent;
-        border: none;
-        border-bottom: 2px solid rgba(184, 134, 11, 0.4);
         transition: all 0.3s ease;
+        position: relative;
+        z-index: 20; 
     }
+
+    .search-bar::placeholder { color: #8d7b68; }
 
     .search-bar:focus {
-        border-bottom-color: rgba(218, 165, 32, 1);
-        box-shadow: 0 15px 20px -15px rgba(218, 165, 32, 0.4);
-    }
-
-    .search-bar::placeholder {
-        color: rgba(255, 255, 255, 0.4);
-        text-transform: uppercase;
-        letter-spacing: 3px;
-        font-size: 1rem;
-    }
-
-    /* ✨ NEW: Mobile-specific styles */
-    @media (max-width: 768px) {
-        .search-bar {
-            /* Add a dark, semi-transparent background */
-            background: rgba(31, 41, 55, 0.85);
-
-            /* Optional: Creates a frosted glass effect */
-            backdrop-filter: blur(8px);
-
-            /* Round the corners to make it a contained pill/box */
-            border-radius: 12px;
-
-            /* Swap the bottom border for a full, subtle border */
-            border: 1px solid rgba(184, 134, 11, 0.3);
-
-            /* Add a small drop shadow to lift it off the background */
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-        }
-
-        .search-bar:focus {
-            /* Update focus state to match the new full border */
-            border-color: rgba(218, 165, 32, 1);
-            box-shadow: 0 0 20px rgba(218, 165, 32, 0.2);
-        }
+        border-color: #d4af37;
+        box-shadow: inset 0 0 10px rgba(0,0,0,0.5), 0 0 25px rgba(212, 175, 55, 0.2);
+        transform: translateY(-2px);
     }
 </style>
