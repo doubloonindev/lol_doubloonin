@@ -2,10 +2,12 @@
     import { invalidate } from "$app/navigation";
     import { onMount, type Snippet } from "svelte";
     import type { LayoutData } from "./$types";
+    
+    // ✨ IMPORT THE GLOBAL STATE
+    import { uiState } from "$lib/state/ui.svelte";
 
     let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
-    // Derive our core elements reactively from data changes
     let { supabase, session, wallet, dailyIncome } = $derived(data);
 
     onMount(() => {
@@ -29,15 +31,32 @@
                 <span class="logo-text">doubloon.in</span>
             </div>
 
+            <div class="mode-toggle">
+                <button 
+                    class="toggle-btn" 
+                    class:active={uiState.displayMode === 'payout'}
+                    onclick={() => uiState.displayMode = 'payout'}
+                >
+                    💰 Payout
+                </button>
+                <button 
+                    class="toggle-btn" 
+                    class:active={uiState.displayMode === 'price'}
+                    onclick={() => uiState.displayMode = 'price'}
+                >
+                    📈 Price
+                </button>
+            </div>
+
             <div class="stats-grid">
-                <div class="stat-card">
+                <div class="stat-card desktop-only">
                     <span class="stat-label">Liquid Balance</span>
                     <span class="stat-value text-gold">
                         {wallet.balance.toLocaleString()} <span class="currency-ticker">doubs</span>
                     </span>
                 </div>
 
-                <div class="stat-card">
+                <div class="stat-card desktop-only">
                     <span class="stat-label">Daily Yield</span>
                     <span 
                         class="stat-value"
@@ -52,7 +71,7 @@
 
             <div class="profile-section">
                 {#if session.user.is_anonymous}
-                    <a href="/login" class="badge guest-badge">Guest Account</a>
+                    <a href="/me" class="badge guest-badge">Guest Account</a>
                 {:else}
                     <a href="/me" class="badge user-badge">Trader</a>
                 {/if}
@@ -100,6 +119,40 @@
         font-size: 1.15rem;
     }
 
+    /* ✨ NEW: Toggle CSS */
+    .mode-toggle {
+        display: flex;
+        background: rgba(10, 10, 15, 0.8);
+        border-radius: 20px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 4px;
+        gap: 4px;
+    }
+
+    .toggle-btn {
+        background: transparent;
+        border: none;
+        color: #8b949e;
+        font-size: 0.85rem;
+        font-weight: 600;
+        padding: 6px 14px;
+        border-radius: 16px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        font-family: inherit;
+    }
+
+    .toggle-btn:hover {
+        color: #c9d1d9;
+    }
+
+    .toggle-btn.active {
+        background: rgba(212, 175, 55, 0.15);
+        color: #d4af37;
+        border: 1px solid rgba(212, 175, 55, 0.3);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
     .stats-grid {
         display: flex;
         gap: 2rem;
@@ -131,7 +184,6 @@
         opacity: 0.7;
     }
 
-    /* ✨ UPDATED: Added Red and Neutral status colors */
     .text-gold { color: #ffd700; }
     .text-green { color: #39d353; }
     .text-red { color: #ff7b72; } 
@@ -142,6 +194,7 @@
         padding: 0.25rem 0.6rem;
         border-radius: 12px;
         font-weight: 500;
+        text-decoration: none;
     }
 
     .guest-badge {
@@ -161,8 +214,7 @@
         padding: 1.5rem;
     }
 
-    @media (max-width: 640px) {
-        .stats-grid { gap: 1rem; }
-        .top-navbar { padding: 0.75rem 1rem; }
+    @media (max-width: 900px) {
+        .desktop-only { display: none; }
     }
 </style>

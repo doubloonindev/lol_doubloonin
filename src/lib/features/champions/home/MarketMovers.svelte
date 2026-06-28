@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { uiState } from '$lib/state/ui.svelte';
+
     type Mover = {
         champion_id: number;
         champion_name: string;
@@ -6,6 +8,7 @@
         historical_payout: number;
         payout_delta: number;
         image: string;
+        price: number; 
     };
 
     let {
@@ -23,9 +26,30 @@
         <div class="mover-list">
             {#each topGainers as mover}
                 <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
+                    <span 
+                        class="mover-payout" 
+                        class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
+                        class:negative={uiState.displayMode === 'payout' && mover.current_payout < 0}
+                        class:is-price={uiState.displayMode === 'price'}
+                    >
+                        {#if uiState.displayMode === 'payout'}
+                            {mover.current_payout > 0 ? '+' : ''}{mover.current_payout}
+                        {:else}
+                            {mover.price}
+                        {/if}
+                    </span>
+                    
                     <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
                     <span class="mover-name">{mover.champion_name}</span>
-                    <span class="mover-delta gainer">+{mover.payout_delta}</span>
+                    
+                    <div class="mover-stats">
+                        <span class="mover-delta gainer">
+                            <svg width="12" height="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M12 4 L22 20 H2 Z" fill="#4caf50"/>
+                            </svg>
+                            {mover.payout_delta}
+                        </span>
+                    </div>
                 </a>
             {/each}
         </div>
@@ -36,9 +60,30 @@
         <div class="mover-list">
             {#each biggestLosers as mover}
                 <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
+                    <span 
+                        class="mover-payout" 
+                        class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
+                        class:negative={uiState.displayMode === 'payout' && mover.current_payout < 0}
+                        class:is-price={uiState.displayMode === 'price'}
+                    >
+                        {#if uiState.displayMode === 'payout'}
+                            {mover.current_payout > 0 ? '+' : ''}{mover.current_payout}
+                        {:else}
+                            {mover.price}
+                        {/if}
+                    </span>
+
                     <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
                     <span class="mover-name">{mover.champion_name}</span>
-                    <span class="mover-delta loser">{mover.payout_delta}</span>
+                    
+                    <div class="mover-stats">
+                        <span class="mover-delta loser">
+                            <svg width="12" height="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M12 20 L2 4 H22 Z" fill="#f44336"/>
+                            </svg>
+                            {Math.abs(mover.payout_delta)}
+                        </span>
+                    </div>
                 </a>
             {/each}
         </div>
@@ -90,7 +135,6 @@
         padding: 8px 12px;
         border-radius: 6px;
         border: 1px solid rgba(255,255,255,0.03);
-        /* ✨ UPDATED: Added link styling overrides and smoothed the transition */
         text-decoration: none;
         color: inherit;
         transition: all 0.2s ease;
@@ -98,7 +142,6 @@
 
     .mover-row:hover { 
         background: rgba(255,255,255,0.06); 
-        /* ✨ NEW: A subtle interaction effect! */
         transform: translateX(4px);
         border-color: rgba(212, 175, 55, 0.3);
     }
@@ -116,16 +159,48 @@
         flex-grow: 1;
         color: #f1e0c6;
         font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
+
+    .mover-stats {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-left: 10px;
+    }
+
+    .mover-payout {
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.85rem;
+        font-weight: 600;
+        background: rgba(10, 10, 15, 0.8);
+        padding: 2px 8px;
+        border-radius: 12px;
+        border: 1px solid rgba(255,255,255,0.05);
+        color: #8d7b68;
+        margin-right: 12px; 
+    }
+
+    .mover-payout.positive { color: #4caf50; border-color: rgba(76, 175, 80, 0.2); }
+    .mover-payout.negative { color: #f44336; border-color: rgba(244, 67, 54, 0.2); }
+    .mover-payout.is-price { color: #ffd700; border-color: rgba(212, 175, 55, 0.2); }
 
     .mover-delta {
-        font-size: 1.1rem;
+        /* ✨ UPDATED: Flexbox ensures the SVG and text align perfectly */
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 1rem;
         font-weight: bold;
         font-family: ui-monospace, SFMono-Regular, monospace;
+        min-width: 40px; 
+        text-align: right;
     }
 
-    .gainer { color: #4caf50; }
-    .loser { color: #f44336; }
+    .gainer { color: #f1e0c6; }
+    .loser { color: #f1e0c6; }
 
     @media (max-width: 768px) {
         .momentum-panel { flex-direction: column; }

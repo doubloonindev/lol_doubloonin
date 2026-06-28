@@ -39,7 +39,7 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'LCP 2026 Split 3', start: '2026-07-24', end: '2026-09-15' }
     ],
     INTERNATIONAL: [
-        { name: 'MSI 2026', start: '2026-06-27', end: '2026-07-14' },
+        { name: 'MSI 2026', start: '2026-06-27', end: '2026-07-15' },
         { name: 'Esports World Cup 2026', start: '2026-07-15', end: '2026-08-15' },
         { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }

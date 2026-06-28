@@ -3,7 +3,7 @@ import { redirect, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
-
+    // ... (Your existing load function stays exactly the same) ...
     const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) {
@@ -28,7 +28,8 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     let portfolio: any[] = [];
     let totalPortfolioValue = 0;
     let dailyYield = 0;
-// 4. Build Portfolio
+    
+    // 4. Build Portfolio
     if (holdings && holdings.length > 0) {
         const championIds = holdings.map(h => h.champion_id);
 
@@ -39,7 +40,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             .in('champion_id', championIds);
 
         if (champions) {
-            // First, build the portfolio cleanly
             portfolio = holdings.map(h => {
                 const champ = champions.find(c => c.champion_id === h.champion_id);
                 const currentPrice = champ?.price || 0;
@@ -64,7 +64,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 };
             });
 
-            // ✨ THE FIX: Explicitly sum the totals using reduce!
             totalPortfolioValue = portfolio.reduce((sum, item) => sum + item.totalValue, 0);
             dailyYield = portfolio.reduce((sum, item) => sum + item.dailyContribution, 0);
         }
@@ -72,7 +71,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     portfolio.sort((a, b) => b.totalValue - a.totalValue);
 
-    // ✨ NEW: Fetch the last 50 transactions
     const { data: transactions } = await supabase
         .from('user_transactions')
         .select('*')
@@ -96,8 +94,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     if (actualPendingPayout < 0) {
         actualPendingPayout = Math.max(-100, actualPendingPayout);
     }
-    console.log("🚀 SERVER CHECK -> Yield:", dailyYield, "| Pending:", actualPendingPayout, "| Capped:", isCapped);
-
+    
     return {
         profile: {
             email: user.email,
@@ -108,7 +105,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             pendingPayout: actualPendingPayout,
             portfolio,
             isCapped,
-            transactions: transactions || [] // ✨ NEW: Pass it to the frontend!
+            transactions: transactions || [] 
         }
     };
 };
@@ -128,5 +125,11 @@ export const actions: Actions = {
             newBalance: response.new_balance,
             newPending: response.new_pending
         };
+    },
+    
+    // ✨ NEW: The secure server-side logout action
+    logout: async ({ locals: { supabase } }) => {
+        await supabase.auth.signOut();
+        redirect(303, '/');
     }
 };

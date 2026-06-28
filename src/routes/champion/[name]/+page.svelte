@@ -6,6 +6,8 @@
     import TradeTerminal from "$lib/features/champions/details/TradeTerminal.svelte";
     import ChampionStats from "$lib/features/champions/details/ChampionStats.svelte";
     import TopContributors from "$lib/features/champions/details/TopContributors.svelte";
+    import GuestUpgradeModal from "$lib/features/auth/GuestUpgradeModal.svelte";
+  
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -14,7 +16,20 @@
     let userBalance = $state(data.userFinance.balance);
     let sharesOwned = $state(data.userFinance.sharesOwned);
     let isLoggedIn = $derived(data.userFinance.isLoggedIn);
+
+    // ✨ MODAL STATE
+    let showGuestModal = $state(false);
+
+// ✨ WATCH FOR SUCCESSFUL TRADES
+    $effect(() => {
+        // If the trade form returns a success message AND the server told us they are a guest
+        if (form?.success && form?.isGuest) {
+            showGuestModal = true;
+        }
+    });
 </script>
+
+<GuestUpgradeModal bind:isOpen={showGuestModal} />
 
 <div class="hero-background" style="background-image: url('{champ.splash}');">
     <div class="overlay"></div>

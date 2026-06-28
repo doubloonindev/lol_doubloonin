@@ -1,5 +1,7 @@
 <script lang="ts">
-    // Define the exact shape of the data being passed in from +page.svelte
+    // ✨ IMPORT THE GLOBAL STATE
+    import { uiState } from '$lib/state/ui.svelte';
+
     type Props = {
         id: string;
         apiName: string;
@@ -7,9 +9,9 @@
         alias: string;
         image: string;
         payout: number;
+        price: number; // ✨ NEW: Add price to expected props
         score?: number;
         
-        // These are passed by your search grid logic
         isActive?: boolean;
         distance?: number;
     };
@@ -19,6 +21,7 @@
         alias,
         image,
         payout,
+        price, // ✨ NEW: Destructure price
         score = 0,
         isActive = false,
         distance = 0
@@ -34,8 +37,17 @@
     <div class="image-container">
         <img src={image} alt={displayName} class="champion-avatar" draggable="false" />
         
-        <div class="payout-badge" class:positive={payout > 0} class:negative={payout < 0}>
-            {payout > 0 ? "+" : ""}{payout}
+        <div 
+            class="payout-badge" 
+            class:positive={uiState.displayMode === 'payout' && payout > 0} 
+            class:negative={uiState.displayMode === 'payout' && payout < 0}
+            class:is-price={uiState.displayMode === 'price'}
+        >
+            {#if uiState.displayMode === 'payout'}
+                {payout > 0 ? "+" : ""}{payout}
+            {:else}
+                {price}
+            {/if}
         </div>
     </div>
 
@@ -106,8 +118,10 @@
         z-index: 2;
     }
 
-    .payout-badge.positive { color: #4caf50; }
-    .payout-badge.negative { color: #f44336; }
+    .payout-badge.positive { color: #4caf50; border-color: rgba(76, 175, 80, 0.2); }
+    .payout-badge.negative { color: #f44336; border-color: rgba(244, 67, 54, 0.2); }
+    /* ✨ NEW: Gold styling for the price mode */
+    .payout-badge.is-price { color: #ffd700; border-color: rgba(212, 175, 55, 0.2); }
 
     .card-details {
         display: flex;

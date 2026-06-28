@@ -2,7 +2,6 @@
     import ChampionCard from "$lib/features/champions/home/ChampionCard.svelte";
     import MarketArch from "$lib/features/champions/home/MarketArch.svelte";
     import SearchBar from "$lib/features/champions/home/SearchBar.svelte";
-    // ✨ IMPORT THE NEW MOVERS COMPONENT
     import MarketMovers from "$lib/features/champions/home/MarketMovers.svelte";
     import type { PageData } from "./$types";
 
@@ -19,8 +18,9 @@
             .sort((a, b) => b.payout - a.payout)
             .filter((c) =>
                 searchQuery && (
-                    c.displayName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    c.apiName.toLowerCase().includes(searchQuery.toLowerCase())
+                    // ✨ UPDATED: Added the "?." safe navigation operator to both checks
+                    c.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    c.apiName?.toLowerCase().includes(searchQuery.toLowerCase())
                 )
             )
     );

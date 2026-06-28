@@ -2,12 +2,12 @@
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
-    // ✨ Fetch both the main market and the 24-hour movers simultaneously 
+    // ✨ UPDATED: Added "price" to the select string
     const [marketRes, moversRes] = await Promise.all([
         supabase
             .schema('lol')
             .from('champion_market_scores')
-            .select('champion_id, champion_name, champion_alias, payout, pro_market_score, ladder_market_score'),
+            .select('champion_id, champion_name, champion_alias, payout, price, pro_market_score, ladder_market_score'),
         
         supabase
             .schema('lol')
@@ -37,32 +37,26 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     if (moversData.length > 0) {
         const enrichedMovers = moversData.map((mover: any) => {
-            // ✨ LOOKUP: Find the matching champion in the main data array
             const matchedChamp = data.find(c => c.champion_id === mover.champion_id);
             
             return {
                 ...mover,
-                // Pass the strict API name to the image builder BEFORE we overwrite it
                 image: getRiotImageUrl(mover.champion_name),
+                champion_name: matchedChamp?.champion_alias || mover.champion_name,
                 
-                // ✨ OVERWRITE: Swap out the strict name for the alias
-                // If it can't find an alias, it safely falls back to the standard name
-                champion_name: matchedChamp?.champion_alias || mover.champion_name
+                // ✨ NEW: Inject the current price into the mover object
+                price: matchedChamp?.price || 100 
             };
         });
 
-        // SAFTEY FILTER: Explicitly separate positive and negative deltas
         const allGainers = enrichedMovers.filter((m: any) => m.payout_delta > 0);
         const allLosers = enrichedMovers.filter((m: any) => m.payout_delta < 0);
 
-        // Grab the top 5 positive movers
         topGainers = allGainers.slice(0, 5);
-        
-        // Grab the absolute worst negative movers
         biggestLosers = allLosers.slice(-5).reverse();
     }
 
-    // --- PHASE 2: PROCESS LADDER & PRO (Your existing logic) ---
+    // --- PHASE 2: PROCESS LADDER & PRO ---
     const ladderChamps: any[] = [];
     const proChamps: any[] = [];
 
@@ -88,7 +82,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             displayName: c.champion_alias, 
             alias: c.champion_alias, 
             image: getRiotImageUrl(c.champion_name),
-            payout: c.payout || 0
+            payout: c.payout || 0,
+            
+            // ✨ NEW: Add price to the base champion object
+            price: c.price || 100 
         };
 
         if (index < targetProCount) {

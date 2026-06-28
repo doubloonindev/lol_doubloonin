@@ -3,24 +3,19 @@ import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals: { supabase } }) => {
-
-    // 1. Grab the alias from the URL
     const championAlias = params.name;
 
-    // 2. Strictly search ONLY the alias column
     const { data: champion, error: dbError } = await supabase
         .schema('lol')
         .from('champion_market_scores')
         .select('*')
-        .ilike('champion_alias', championAlias) 
-        .single();
+        .or(`champion_alias.ilike.${championAlias},champion_name.ilike.${championAlias}`)
+        .maybeSingle(); 
 
-    if (dbError) {
-        console.error("Failed to fetch champion:", dbError);
+    if (dbError || !champion) {
         throw error(404, 'Champion not found on the market exchange.');
     }
 
-    // This strictly uses the raw API name from the database, so your images never break!
     const getRiotImageUrl = (name: string, type: 'splash' | 'icon' = 'icon') => {
         const cleanName = name.replace(/[^a-zA-Z0-9]/g, '');
         if (type === 'splash') {
@@ -29,13 +24,13 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
     };
 
-    // 3. Get the current user session securely
     const { data: { user } } = await supabase.auth.getUser();
 
-    let userBalance = 0;
+    // ✨ NEW: Frictionless Onboarding Defaults
+    // Give completely new users the illusion of a starting balance so the UI allows the trade
+    let userBalance = 10000; 
     let userShares = 0;
 
-    // 4. If they are logged in, fetch their specific financial data
     if (user) {
         const { data: wallet } = await supabase
             .from('user_wallets')
@@ -58,7 +53,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     return {
         champion: {
             id: champion.champion_id.toString(),
-            name: champion.champion_alias,
+            name: champion.champion_alias || champion.champion_name,
             icon: getRiotImageUrl(champion.champion_name, 'icon'),
             splash: getRiotImageUrl(champion.champion_name, 'splash'),
             ladderScore: champion.ladder_market_score || 0,
@@ -69,29 +64,24 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             wins: champion.win_count || 0,
             losses: champion.loss_count || 0,
             price: champion.price || 0,
-            topPlayers: (champion.top_players || [])
-                .sort((a: any, b: any) => (b.points || 0) - (a.points || 0))
-                .slice(0, 3),
-                topTeams: (champion.top_teams || [])
-                .sort((a: any, b: any) => (b.points || 0) - (a.points || 0))
-                .slice(0, 3)
+            topPlayers: (champion.top_players || []).sort((a: any, b: any) => (b.points || 0) - (a.points || 0)).slice(0, 3),
+            topTeams: (champion.top_teams || []).sort((a: any, b: any) => (b.points || 0) - (a.points || 0)).slice(0, 3)
         },
         userFinance: {
             balance: userBalance,
             sharesOwned: userShares,
-            isLoggedIn: !!user
+            // ✨ FORCE TRUE: Always unlock the terminal. We handle auth in the server action!
+            isLoggedIn: true 
         }
     };
 };
 
-
 export const actions: Actions = {
     trade: async ({ request, locals: { supabase } }) => {
-        // 1. Grab the form data submitted by the client
         const formData = await request.formData();
         const championId = parseInt(formData.get('champion_id') as string);
         const shares = parseInt(formData.get('shares') as string);
-        const actionType = formData.get('action_type'); // 'buy' or 'sell'
+        const actionType = formData.get('action_type');
 
         if (!championId || shares < 1 || !actionType) {
             return fail(400, { error: "Invalid trade parameters." });
@@ -99,7 +89,21 @@ export const actions: Actions = {
 
         const isBuy = actionType === 'buy';
 
-        // 2. Call the RPC function using the secure server-side client in the 'lol' schema
+        // ✨ LAZY GUEST AUTHENTICATION
+        let isGuest = true;
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (user && !user.is_anonymous) {
+            isGuest = false; // They are a fully registered user
+        } else if (!user) {
+            // They just arrived from the home page. Log them in behind the scenes!
+            const { error: authError } = await supabase.auth.signInAnonymously();
+            if (authError) {
+                console.error("Guest Auth Error:", authError);
+                return fail(500, { error: "Failed to initialize market session." });
+            }
+        }
+
         const { data: response, error: dbError } = await supabase
             .schema('lol')
             .rpc('trade_champion', {
@@ -108,17 +112,16 @@ export const actions: Actions = {
                 p_is_buy: isBuy
             });
 
-        // 3. Handle failures
         if (dbError) {
             console.error("Trade Error:", dbError);
             return fail(400, { error: dbError.message });
         }
 
-        // 4. Return the success data back to the frontend
         return {
             success: true,
             isBuy,
             shares,
+            isGuest, // ✨ Pass this status back so the UI knows to show the modal!
             transactionValue: response.transaction_value,
             newPrice: response.new_price,
             newBalance: response.new_balance,

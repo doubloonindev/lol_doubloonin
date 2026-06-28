@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
+    import { uiState } from '$lib/state/ui.svelte';
 
     type ArchChampion = {
         id: string;
@@ -7,6 +8,7 @@
         alias: string;
         image: string;
         payout: number;
+        price: number; // Add this!
     };
 
     let { champions = [] }: { champions: ArchChampion[] } = $props();
@@ -53,8 +55,18 @@
                 style="position: absolute; left: -32px; top: -32px; transform: rotate({angle}deg) translateX({radius}px); pointer-events: auto; text-decoration: none;"
             >
                 <img src={champ.image} alt={champ.displayName} class="wheel-avatar" />
-                <span class="wheel-payout" class:positive={champ.payout > 0} class:negative={champ.payout < 0}>
-                    {champ.payout > 0 ? "+" : ""}{champ.payout}
+                
+<span 
+                    class="wheel-payout" 
+                    class:positive={uiState.displayMode === 'payout' && champ.payout > 0} 
+                    class:negative={uiState.displayMode === 'payout' && champ.payout < 0}
+                    class:is-price={uiState.displayMode === 'price'}
+                >
+                    {#if uiState.displayMode === 'payout'}
+                        {champ.payout > 0 ? "+" : ""}{champ.payout}
+                    {:else}
+                        {champ.price} 
+                    {/if}
                 </span>
             </a>
         {/each}
@@ -121,6 +133,8 @@
 
     .wheel-payout.positive { color: #4caf50; }
     .wheel-payout.negative { color: #f44336; }
+    /* ✨ NEW: Make prices look like gold doubloons */
+    .wheel-payout.is-price { color: #ffd700; border-color: rgba(212, 175, 55, 0.2); }
 
     @media (max-width: 1000px) {
         .desktop-only { display: none !important; }

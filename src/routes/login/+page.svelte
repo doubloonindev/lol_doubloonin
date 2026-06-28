@@ -24,21 +24,6 @@
         });
     };
 
-    const loginAnonymously = async () => {
-        loading = true;
-        actionType = "guest";
-        localError = "";
-
-        const { error } = await supabase.auth.signInAnonymously();
-
-        if (!error) {
-            goto("/");
-        } else {
-            localError = error.message;
-            loading = false;
-            actionType = "";
-        }
-    };
 </script>
 
 <div style="max-width: 400px; margin: 50px auto; font-family: sans-serif;">
@@ -163,19 +148,4 @@
             </button>
         </div>
     </form>
-
-    <div style="margin-top: 25px; text-align: center;">
-        <button
-            type="button"
-            onclick={loginAnonymously}
-            disabled={loading}
-            style="background: none; border: none; color: #6b7280; text-decoration: underline; cursor: {loading
-                ? 'not-allowed'
-                : 'pointer'}; font-size: 0.9em; opacity: {loading ? 0.6 : 1};"
-        >
-            {loading && actionType === "guest"
-                ? "Entering as guest..."
-                : "Continue as Guest"}
-        </button>
-    </div>
 </div>
