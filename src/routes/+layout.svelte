@@ -24,30 +24,32 @@
 </script>
 
 <div class="app-container">
-    {#if session && wallet}
-        <header class="top-navbar">
-            <div class="logo-section">
-                <span class="logo-icon">🌕</span>
-                <span class="logo-text">doubloon.in</span>
-            </div>
+    <!-- ✨ The header is now always visible -->
+    <header class="top-navbar">
+        <div class="logo-section">
+            <span class="logo-icon">🌕</span>
+            <span class="logo-text">doubloon.in</span>
+        </div>
 
-            <div class="mode-toggle">
-                <button 
-                    class="toggle-btn" 
-                    class:active={uiState.displayMode === 'payout'}
-                    onclick={() => uiState.displayMode = 'payout'}
-                >
-                    💰 Payout
-                </button>
-                <button 
-                    class="toggle-btn" 
-                    class:active={uiState.displayMode === 'price'}
-                    onclick={() => uiState.displayMode = 'price'}
-                >
-                    📈 Price
-                </button>
-            </div>
+        <div class="mode-toggle">
+            <button 
+                class="toggle-btn" 
+                class:active={uiState.displayMode === 'payout'}
+                onclick={() => uiState.displayMode = 'payout'}
+            >
+                💰 Payout
+            </button>
+            <button 
+                class="toggle-btn" 
+                class:active={uiState.displayMode === 'price'}
+                onclick={() => uiState.displayMode = 'price'}
+            >
+                📈 Price
+            </button>
+        </div>
 
+        <!-- ✨ Move the conditional check here, so only the private data hides on logout -->
+        {#if session && wallet}
             <div class="stats-grid">
                 <div class="stat-card desktop-only">
                     <span class="stat-label">Liquid Balance</span>
@@ -76,8 +78,8 @@
                     <a href="/me" class="badge user-badge">Trader</a>
                 {/if}
             </div>
-        </header>
-    {/if}
+        {/if}
+    </header>
 
     <main class="main-content">
         {@render children()}

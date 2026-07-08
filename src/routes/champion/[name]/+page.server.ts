@@ -66,6 +66,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             price: champion.price || 0,
             topPlayers: (champion.top_players || []).sort((a: any, b: any) => (b.points || 0) - (a.points || 0)).slice(0, 3),
             topTeams: (champion.top_teams || []).sort((a: any, b: any) => (b.points || 0) - (a.points || 0)).slice(0, 3)
+
         },
         userFinance: {
             balance: userBalance,

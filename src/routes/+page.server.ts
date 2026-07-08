@@ -1,7 +1,15 @@
 // src/routes/+page.server.ts
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals: { supabase } }) => {
+export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } }) => {
+
+
+// ✨ NEW: Tell the browser and CDNs to cache this data for 60 seconds
+    setHeaders({
+        'cache-control': 'public, max-age=60'
+    });
+
+
     // ✨ UPDATED: Added "price" to the select string
     const [marketRes, moversRes] = await Promise.all([
         supabase
