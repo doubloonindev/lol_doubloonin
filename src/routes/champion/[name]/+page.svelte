@@ -45,7 +45,10 @@
     <ChampionStats {champ} />
 
     <h3 class="section-title">Price History</h3>
-    <PriceChart data={data.priceHistory} />
+    <PriceChart 
+        data={data.priceHistory} 
+        payoutData={data.payoutHistory} 
+    />
 
     <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
 

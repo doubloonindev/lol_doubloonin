@@ -229,14 +229,14 @@ export async function GET({ request }: RequestEvent) {
 
         const nowMs = Date.now();
         const sevenDaysAgoMs = nowMs - (7 * 24 * 60 * 60 * 1000);
-        const thirtyDaysAgoMs = nowMs - (30 * 24 * 60 * 60 * 1000);
+        // const thirtyDaysAgoMs = nowMs - (30 * 24 * 60 * 60 * 1000);
 
-        console.log(`📊 Recalculating market prices for window: ${new Date(thirtyDaysAgoMs).toISOString()} to ${new Date(nowMs).toISOString()}`);
+        console.log(`📊 Recalculating market prices for window: ${new Date(sevenDaysAgoMs).toISOString()} to ${new Date(nowMs).toISOString()}`);
 
         const { error: rpcError } = await supabase
             .schema('lol')
             .rpc('calculate_market_prices', {
-                start_ms: thirtyDaysAgoMs,
+                start_ms: sevenDaysAgoMs,
                 end_ms: nowMs
             });
 

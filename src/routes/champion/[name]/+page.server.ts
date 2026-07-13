@@ -24,6 +24,13 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         .eq('asset_id', champion.champion_id.toString())
         .order('recorded_at', { ascending: true });
 
+        const { data: payoutHistoryData } = await supabase
+        .schema('lol')
+        .from('champion_payout_history')
+        .select('recorded_at, payout')
+        .eq('champion_id', champion.champion_id)
+        .order('recorded_at', { ascending: true });
+
     // 🪵 SERVER LOGS: Look at your terminal/command prompt running `npm run dev`
     console.log(`=== 📊 PRICE HISTORY FOR CHAMPION ${champion.champion_id} ===`);
     if (historyError) {
@@ -89,6 +96,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         
         // ✨ NEW: Pass the history data to the Svelte page
         priceHistory: historyData || [],
+        payoutHistory: payoutHistoryData || [],
         
         userFinance: {
             balance: userBalance,
