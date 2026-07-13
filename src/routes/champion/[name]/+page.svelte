@@ -7,6 +7,8 @@
     import ChampionStats from "$lib/features/champions/details/ChampionStats.svelte";
     import TopContributors from "$lib/features/champions/details/TopContributors.svelte";
     import GuestUpgradeModal from "$lib/features/auth/GuestUpgradeModal.svelte";
+    // import PriceChart from "$lib/features/champions/details/PriceChart.svelte";
+    import PriceChart from "$lib/features/champions/details/PriceChartJS.svelte";
   
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -41,6 +43,9 @@
     <ChampionHeader {champ} />
 
     <ChampionStats {champ} />
+
+    <h3 class="section-title">Price History</h3>
+    <PriceChart data={data.priceHistory} />
 
     <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
 
