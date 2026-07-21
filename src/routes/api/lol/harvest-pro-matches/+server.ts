@@ -17,30 +17,37 @@ interface TournamentPhase {
 // ✨ THE SOURCE OF TRUTH: Structured schedule with exact Fandom naming conventions.
 const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     LCK: [
-        { name: 'LCK 2026 Road to MSI', start: '2026-06-05', end: '2026-06-15' },
-        { name: 'LCK 2026 Rounds 3-4', start: '2026-07-29', end: '2026-08-25' },
+        // { name: 'LCK 2026 Road to MSI', start: '2026-06-05', end: '2026-06-15' },
+        { name: 'LCK 2026 Rounds 3-4', start: '2026-07-28', end: '2026-08-25' },
         { name: 'LCK 2026 Season Play-In', start: '2026-08-26', end: '2026-08-28' },
-        { name: 'LCK 2026 Season Playoffs', start: '2026-08-29', end: '2026-09-30' }
+        { name: 'LCK 2026 Season Playoffs', start: '2026-08-29', end: '2026-09-30' },
+        { name: 'KeSPA Cup 2026', start: '2026-07-19', end: '2026-09-30' }
     ],
     LPL: [
-        { name: 'LPL 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-15' }
+        // { name: 'LPL 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-15' },
+        { name: 'LPL 2026 Split 3', start: '2026-07-21', end: '2026-08-15' }
     ],
     LCS: [
-        { name: 'LCS 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-18' }
+        // { name: 'LCS 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-18' },
+        { name: 'LCS 2026 Summer', start: '2026-07-23', end: '2026-09-18' }
+
     ],
     LEC: [
-        { name: 'LEC 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-8' }
+        //{ name: 'LEC 2026 Spring Playoffs', start: '2026-05-23', end: '2026-06-8' },
+        { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-8' }
     ],
     CBLOL: [
-        { name: 'CBLOL 2026 Split 1 Playoffs', start: '2026-05-09', end: '2026-06-15' }
+        // { name: 'CBLOL 2026 Split 1 Playoffs', start: '2026-05-09', end: '2026-06-15' },
+        { name: 'CBLOL 2026 Split 2', start: '2026-07-25', end: '2026-09-15' },
+        { name: 'CBLOL 2026 Split 2 Playoffs', start: '2026-09-04', end: '2026-11-15' }
     ],
     LCP: [
-        { name: 'LCP 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-15' },
-        { name: 'LCP 2026 Split 3', start: '2026-07-24', end: '2026-09-15' }
+        //{ name: 'LCP 2026 Split 2 Playoffs', start: '2026-05-23', end: '2026-06-15' },
+        { name: 'LCP 2026 Split 3', start: '2026-07-24', end: '2026-09-15' },
     ],
     INTERNATIONAL: [
-        { name: 'MSI 2026', start: '2026-06-27', end: '2026-07-15' },
-        { name: 'Esports World Cup 2026', start: '2026-07-15', end: '2026-08-15' },
+        // { name: 'MSI 2026', start: '2026-06-27', end: '2026-07-15' },
+        { name: 'Esports World Cup 2026', start: '2026-07-14', end: '2026-08-15' },
         { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }
     ]
@@ -227,16 +234,19 @@ export async function GET({ request }: RequestEvent) {
 
         await fetchTournamentMatches(targetTournament, authCookie);
 
-        const nowMs = Date.now();
-        const sevenDaysAgoMs = nowMs - (7 * 24 * 60 * 60 * 1000);
-        // const thirtyDaysAgoMs = nowMs - (30 * 24 * 60 * 60 * 1000);
+        const now = new Date();
+        const nowMs = now.getTime();
+        
+        // ✨ NEW: Get exactly 12:00:00 AM of the current day
+        const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const startOfDayMs = startOfDay.getTime();
 
-        console.log(`📊 Recalculating market prices for window: ${new Date(sevenDaysAgoMs).toISOString()} to ${new Date(nowMs).toISOString()}`);
+        console.log(`📊 Recalculating live delta for: ${startOfDay.toISOString()} to ${now.toISOString()}`);
 
         const { error: rpcError } = await supabase
             .schema('lol')
             .rpc('calculate_market_prices', {
-                start_ms: sevenDaysAgoMs,
+                start_ms: startOfDayMs,
                 end_ms: nowMs
             });
 
