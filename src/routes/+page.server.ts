@@ -3,14 +3,12 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } }) => {
 
-
-// ✨ NEW: Tell the browser and CDNs to cache this data for 60 seconds
+    // Tell the browser and CDNs to cache this data for 60 seconds
     setHeaders({
         'cache-control': 'public, max-age=60'
     });
 
-
-    // ✨ UPDATED: Added "price" to the select string
+    // Fetch market scores and movers in parallel
     const [marketRes, moversRes] = await Promise.all([
         supabase
             .schema('lol')
@@ -22,20 +20,25 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             .rpc('get_market_movers', { p_hours_back: 24 })
     ]);
 
-    if (marketRes.error) {
+    // 🚨 FIX 1: Early return if main market query fails so server doesn't crash
+    if (marketRes.error || !marketRes.data) {
         console.error("❌ Error fetching market scores:", marketRes.error);
         return { ladderChamps: [], proChamps: [], topGainers: [], biggestLosers: [] };
     }
 
     if (moversRes.error) {
         console.error("❌ Error fetching market movers RPC:", moversRes.error);
+    } else {
+        console.log("📊 Raw Market Movers Count:", moversRes.data?.length || 0);
     }
 
+    // Safely default to arrays
     const data = marketRes.data;
     const moversData = moversRes.data || [];
 
+    // 🚨 FIX 2: Added `(name || '')` to prevent crashing if a name is null/undefined
     const getRiotImageUrl = (name: string) => {
-        const cleanName = name.replace(/[^a-zA-Z0-9]/g, '');
+        const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
     };
 
@@ -51,8 +54,6 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
                 ...mover,
                 image: getRiotImageUrl(mover.champion_name),
                 champion_name: matchedChamp?.champion_alias || mover.champion_name,
-                
-                // ✨ NEW: Inject the current price into the mover object
                 price: matchedChamp?.price || 100 
             };
         });
@@ -69,7 +70,7 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     const proChamps: any[] = [];
 
     const proScores = data.map(c => c.pro_market_score || 0);
-    const inactiveThreshold = Math.min(...proScores);
+    const inactiveThreshold = proScores.length > 0 ? Math.min(...proScores) : 0;
 
     const activePro = data.filter(c => (c.pro_market_score || 0) > inactiveThreshold);
     const inactivePro = data.filter(c => (c.pro_market_score || 0) <= inactiveThreshold);
@@ -91,8 +92,6 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             alias: c.champion_alias, 
             image: getRiotImageUrl(c.champion_name),
             payout: c.payout || 0,
-            
-            // ✨ NEW: Add price to the base champion object
             price: c.price || 100 
         };
 

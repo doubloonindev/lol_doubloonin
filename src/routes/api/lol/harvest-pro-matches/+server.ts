@@ -239,7 +239,8 @@ export async function GET({ request }: RequestEvent) {
         
         // ✨ NEW: Get exactly 12:00:00 AM of the current day
         const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const startOfDayMs = startOfDay.getTime();
+        // Explicitly get 00:00:00.000 UTC for the current day
+        const startOfDayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 
         console.log(`📊 Recalculating live delta for: ${startOfDay.toISOString()} to ${now.toISOString()}`);
 
