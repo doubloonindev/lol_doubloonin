@@ -125,7 +125,8 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
             format: "json",
             tables: "ScoreboardGames=SG",
             fields: "SG.Tournament, SG.DateTime_UTC, SG.Team1, SG.Team2, SG.WinTeam, SG.Team1Bans, SG.Team2Bans, SG.Team1Picks, SG.Team2Picks",
-            where: `SG.Tournament = '${tournamentName}' AND SG.DateTime_UTC >= '${dateString}'`,
+            // Add the % wildcard to the end of the tournament name string
+where: `SG.Tournament LIKE '${tournamentName}%' AND SG.DateTime_UTC >= '${dateString}'`,
             order_by: "SG.DateTime_UTC DESC",
             limit: "100"
         };

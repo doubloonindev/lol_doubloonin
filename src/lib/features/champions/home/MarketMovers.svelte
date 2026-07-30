@@ -4,6 +4,7 @@
     type Mover = {
         champion_id: number;
         champion_name: string;
+        champion_alias: string; // ✨ Add the new type property
         current_payout: number;
         historical_payout: number;
         payout_delta: number;
@@ -25,6 +26,7 @@
         <h2>📈 Rising Tide</h2>
         <div class="mover-list">
             {#each topGainers as mover}
+                <!-- Keep champion_name in the URL route -->
                 <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
                     <span 
                         class="mover-payout" 
@@ -39,8 +41,11 @@
                         {/if}
                     </span>
                     
+                    <!-- Keep champion_name for the alt tag -->
                     <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
-                    <span class="mover-name">{mover.champion_name}</span>
+                    
+                    <!-- ✨ Display the alias to the user -->
+                    <span class="mover-name">{mover.champion_alias}</span>
                     
                     <div class="mover-stats">
                         <span class="mover-delta gainer">
@@ -59,6 +64,7 @@
         <h2>📉 Sinking Ships</h2>
         <div class="mover-list">
             {#each biggestLosers as mover}
+                <!-- Keep champion_name in the URL route -->
                 <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
                     <span 
                         class="mover-payout" 
@@ -73,8 +79,11 @@
                         {/if}
                     </span>
 
+                    <!-- Keep champion_name for the alt tag -->
                     <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
-                    <span class="mover-name">{mover.champion_name}</span>
+                    
+                    <!-- ✨ Display the alias to the user -->
+                    <span class="mover-name">{mover.champion_alias}</span>
                     
                     <div class="mover-stats">
                         <span class="mover-delta loser">

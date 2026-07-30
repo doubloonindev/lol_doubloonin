@@ -42,6 +42,8 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
     };
 
+// Inside your +page.server.ts
+
     // --- PHASE 1: PROCESS MOVERS ---
     let topGainers: any[] = [];
     let biggestLosers: any[] = [];
@@ -53,7 +55,10 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             return {
                 ...mover,
                 image: getRiotImageUrl(mover.champion_name),
-                champion_name: matchedChamp?.champion_alias || mover.champion_name,
+                // Keep the original API name intact for routing/images
+                champion_name: mover.champion_name,
+                // Add the alias explicitly for the UI display
+                champion_alias: mover.champion_alias || matchedChamp?.champion_alias || mover.champion_name,
                 price: matchedChamp?.price || 100 
             };
         });
