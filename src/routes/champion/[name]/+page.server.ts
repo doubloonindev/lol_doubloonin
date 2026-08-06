@@ -3,45 +3,94 @@ import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals: { supabase } }) => {
-    const championAlias = params.name;
+    const championParam = params.name;
 
-    const { data: champion, error: dbError } = await supabase
+    // ==========================================
+    // 1. PRIMARY LOOKUP: Match the Alias 
+    // ==========================================
+    let { data: champAgg, error: aggError } = await supabase
         .schema('lol')
-        .from('champion_market_scores')
+        .from('champion_market_30d_aggregated')
         .select('*')
-        .or(`champion_alias.ilike.${championAlias},champion_name.ilike.${championAlias}`)
-        .maybeSingle(); 
+        .ilike('champion_alias', championParam)
+        .maybeSingle();
 
-    if (dbError || !champion) {
+    // ==========================================
+    // 2. FALLBACK LOOKUP: Match the API Name
+    // ==========================================
+    if (!champAgg) {
+        const { data: fallbackAgg, error: fallbackError } = await supabase
+            .schema('lol')
+            .from('champion_market_30d_aggregated')
+            .select('*')
+            .ilike('champion_name', championParam)
+            .maybeSingle();
+            
+        champAgg = fallbackAgg;
+        if (fallbackError) aggError = fallbackError;
+    }
+
+    if (aggError) {
+        console.error(`❌ DB Error fetching aggregated view for (${championParam}):`, aggError);
+    }
+
+    if (!champAgg) {
         throw error(404, 'Champion not found on the market exchange.');
     }
 
-    // ✨ UPDATED: Destructure the error object as well so we can inspect it
+    // ==========================================
+    // ✨ FIX 1: GET THE TRUE UNIVERSAL UUID
+    // ==========================================
+    const { data: marketAsset, error: assetError } = await supabase
+        .from('market_assets')
+        .select('asset_id, current_price')
+        .eq('external_id', champAgg.champion_id.toString())
+        .eq('category', 'lol_champion')
+        .single();
+
+    if (assetError || !marketAsset) {
+        console.error(`❌ Universal Asset missing for ID ${champAgg.champion_id}:`, assetError);
+        throw error(404, 'Asset not mapped in the universal market.');
+    }
+
+    const trueUuid = marketAsset.asset_id;
+
+    // ==========================================
+    // 3. SECONDARY LOOKUP: Live daily stats
+    // ==========================================
+    const { data: champRaw, error: rawError } = await supabase
+        .schema('lol')
+        .from('champion_market_scores')
+        .select('pick_count, ban_count, win_count, loss_count')
+        .eq('champion_id', champAgg.champion_id)
+        .maybeSingle();
+
+    if (rawError) {
+        console.error(`❌ DB Error fetching raw stats for ID ${champAgg.champion_id}:`, rawError);
+    }
+
+    // ==========================================
+    // 4. FETCH HISTORICAL CHARTS
+    // ==========================================
     const { data: historyData, error: historyError } = await supabase
         .schema('public')
         .from('price_history')
         .select('recorded_at, price')
-        .eq('asset_id', champion.champion_id.toString())
+        .eq('asset_id', champAgg.champion_id.toString())
         .order('recorded_at', { ascending: true });
 
-        const { data: payoutHistoryData } = await supabase
+    const { data: payoutHistoryData, error: payoutHistoryError } = await supabase
         .schema('lol')
         .from('champion_payout_history')
         .select('recorded_at, payout')
-        .eq('champion_id', champion.champion_id)
+        .eq('champion_id', champAgg.champion_id)
         .order('recorded_at', { ascending: true });
 
-    // 🪵 SERVER LOGS: Look at your terminal/command prompt running `npm run dev`
-    console.log(`=== 📊 PRICE HISTORY FOR CHAMPION ${champion.champion_id} ===`);
-    if (historyError) {
-        console.error("❌ Supabase Error:", historyError.message, historyError.details);
-    } else {
-        console.log(`✅ Retrieved ${historyData?.length || 0} rows from DB:`, historyData);
-    }
-    console.log("=================================================");
+    if (historyError) console.error("❌ Price History Error:", historyError);
+    if (payoutHistoryError) console.error("❌ Payout History Error:", payoutHistoryError);
 
     const getRiotImageUrl = (name: string, type: 'splash' | 'icon' = 'icon') => {
-        const cleanName = name.replace(/[^a-zA-Z0-9]/g, '');
+        const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');
         if (type === 'splash') {
             return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${cleanName}_0.jpg`;
         }
@@ -50,7 +99,6 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
 
     const { data: { user } } = await supabase.auth.getUser();
 
-    // Frictionless Onboarding Defaults
     let userBalance = 10000; 
     let userShares = 0;
 
@@ -67,7 +115,8 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             .from('user_holdings')
             .select('shares')
             .eq('user_id', user.id)
-            .eq('champion_id', champion.champion_id)
+            // ✨ FIX 2: Use the newly fetched UUID when checking holdings!
+            .eq('asset_id', trueUuid)
             .single();
 
         if (holding) userShares = holding.shares;
@@ -75,33 +124,30 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
 
     return {
         champion: {
-            id: champion.champion_id.toString(),
-            name: champion.champion_alias || champion.champion_name,
-            icon: getRiotImageUrl(champion.champion_name, 'icon'),
-            splash: getRiotImageUrl(champion.champion_name, 'splash'),
-            ladderScore: champion.ladder_market_score || 0,
-            proScore: champion.pro_market_score || 0,
-            payout: champion.payout || 0,
-            picks: champion.pick_count || 0,
-            bans: champion.ban_count || 0,
-            wins: champion.win_count || 0,
-            losses: champion.loss_count || 0,
-            price: champion.price || 0,
-            
-            // ✨ UPDATED: Since your SQL RPC now correctly ranks and limits to 3 natively, 
-            // we can just pass the array straight through without Svelte doing any math!
-            topPlayers: champion.top_players || [],
-            topTeams: champion.top_teams || []
+            // ✨ FIX 3: Pass the true UUID to the frontend so it gets correctly submitted!
+            id: trueUuid,
+            name: champAgg.champion_alias || champAgg.champion_name,
+            apiName: champAgg.champion_name,
+            icon: getRiotImageUrl(champAgg.champion_name, 'icon'),
+            splash: getRiotImageUrl(champAgg.champion_name, 'splash'),
+            ladderScore: champAgg.sma_30d_ladder || 0,
+            proScore: champAgg.sma_30d_pro || 0,
+            payout: champAgg.payout || 0,
+            picks: champRaw?.pick_count || 0,
+            bans: champRaw?.ban_count || 0,
+            wins: champRaw?.win_count || 0,
+            losses: champRaw?.loss_count || 0,
+            price: marketAsset.current_price || 100,
+            topPlayers: champAgg.top_players || [],
+            topTeams: champAgg.top_teams || []
         },
         
-        // ✨ NEW: Pass the history data to the Svelte page
         priceHistory: historyData || [],
         payoutHistory: payoutHistoryData || [],
         
         userFinance: {
             balance: userBalance,
             sharesOwned: userShares,
-            // FORCE TRUE: Always unlock the terminal. We handle auth in the server action!
             isLoggedIn: true 
         }
     };
@@ -110,24 +156,24 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
 export const actions: Actions = {
     trade: async ({ request, locals: { supabase } }) => {
         const formData = await request.formData();
-        const championId = parseInt(formData.get('champion_id') as string);
+        
+        // This will now successfully receive the true UUID passed down from the load function
+        const assetId = formData.get('champion_id') as string; 
         const shares = parseInt(formData.get('shares') as string);
         const actionType = formData.get('action_type');
 
-        if (!championId || shares < 1 || !actionType) {
+        if (!assetId || shares < 1 || !actionType) {
             return fail(400, { error: "Invalid trade parameters." });
         }
 
         const isBuy = actionType === 'buy';
 
-        // LAZY GUEST AUTHENTICATION
         let isGuest = true;
         const { data: { user } } = await supabase.auth.getUser();
         
         if (user && !user.is_anonymous) {
-            isGuest = false; // They are a fully registered user
+            isGuest = false; 
         } else if (!user) {
-            // They just arrived from the home page. Log them in behind the scenes!
             const { error: authError } = await supabase.auth.signInAnonymously();
             if (authError) {
                 console.error("Guest Auth Error:", authError);
@@ -136,9 +182,8 @@ export const actions: Actions = {
         }
 
         const { data: response, error: dbError } = await supabase
-            .schema('lol')
-            .rpc('trade_champion', {
-                p_champion_id: championId,
+            .rpc('trade_asset', {
+                p_asset_id: assetId,
                 p_shares: shares,
                 p_is_buy: isBuy
             });

@@ -8,21 +8,26 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         'cache-control': 'public, max-age=60'
     });
 
-    // Fetch market scores and movers in parallel
-    const [marketRes, moversRes] = await Promise.all([
+    // Fetch aggregated scores, live prices, and movers in parallel
+    const [aggRes, priceRes, moversRes] = await Promise.all([
+        supabase
+            .schema('lol')
+            .from('champion_market_30d_aggregated')
+            .select('champion_id, champion_name, champion_alias, payout, sma_30d_pro, sma_30d_ladder'),
+        
         supabase
             .schema('lol')
             .from('champion_market_scores')
-            .select('champion_id, champion_name, champion_alias, payout, price, pro_market_score, ladder_market_score'),
-        
+            .select('champion_id, price'),
+            
         supabase
             .schema('lol')
             .rpc('get_market_movers', { p_hours_back: 24 })
     ]);
 
     // 🚨 FIX 1: Early return if main market query fails so server doesn't crash
-    if (marketRes.error || !marketRes.data) {
-        console.error("❌ Error fetching market scores:", marketRes.error);
+    if (aggRes.error || !aggRes.data) {
+        console.error("❌ Error fetching aggregated market scores:", aggRes.error);
         return { ladderChamps: [], proChamps: [], topGainers: [], biggestLosers: [] };
     }
 
@@ -33,16 +38,18 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     }
 
     // Safely default to arrays
-    const data = marketRes.data;
+    const data = aggRes.data;
+    const prices = priceRes.data || [];
     const moversData = moversRes.data || [];
+
+    // Create a fast lookup map for live prices
+    const priceMap = new Map(prices.map(p => [p.champion_id, p.price]));
 
     // 🚨 FIX 2: Added `(name || '')` to prevent crashing if a name is null/undefined
     const getRiotImageUrl = (name: string) => {
         const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
     };
-
-// Inside your +page.server.ts
 
     // --- PHASE 1: PROCESS MOVERS ---
     let topGainers: any[] = [];
@@ -51,6 +58,7 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     if (moversData.length > 0) {
         const enrichedMovers = moversData.map((mover: any) => {
             const matchedChamp = data.find(c => c.champion_id === mover.champion_id);
+            const livePrice = priceMap.get(mover.champion_id) || 100;
             
             return {
                 ...mover,
@@ -59,7 +67,7 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
                 champion_name: mover.champion_name,
                 // Add the alias explicitly for the UI display
                 champion_alias: mover.champion_alias || matchedChamp?.champion_alias || mover.champion_name,
-                price: matchedChamp?.price || 100 
+                price: livePrice
             };
         });
 
@@ -74,15 +82,16 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     const ladderChamps: any[] = [];
     const proChamps: any[] = [];
 
-    const proScores = data.map(c => c.pro_market_score || 0);
+    // Update affinity logic to use the new SMA columns from the aggregated view
+    const proScores = data.map(c => c.sma_30d_pro || 0);
     const inactiveThreshold = proScores.length > 0 ? Math.min(...proScores) : 0;
 
-    const activePro = data.filter(c => (c.pro_market_score || 0) > inactiveThreshold);
-    const inactivePro = data.filter(c => (c.pro_market_score || 0) <= inactiveThreshold);
+    const activePro = data.filter(c => (c.sma_30d_pro || 0) > inactiveThreshold);
+    const inactivePro = data.filter(c => (c.sma_30d_pro || 0) <= inactiveThreshold);
 
     activePro.sort((a, b) => {
-        const aAffinity = (a.pro_market_score || 0) - (a.ladder_market_score || 0);
-        const bAffinity = (b.pro_market_score || 0) - (b.ladder_market_score || 0);
+        const aAffinity = (a.sma_30d_pro || 0) - (a.sma_30d_ladder || 0);
+        const bAffinity = (b.sma_30d_pro || 0) - (b.sma_30d_ladder || 0);
         return bAffinity - aAffinity;
     });
 
@@ -90,6 +99,8 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     const targetProCount = Math.floor(data.length / 2);
 
     allocationQueue.forEach((c, index) => {
+        const livePrice = priceMap.get(c.champion_id) || 100;
+
         const champBase = {
             id: c.champion_id.toString(),
             apiName: c.champion_name, 
@@ -97,13 +108,13 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             alias: c.champion_alias, 
             image: getRiotImageUrl(c.champion_name),
             payout: c.payout || 0,
-            price: c.price || 100 
+            price: livePrice 
         };
 
         if (index < targetProCount) {
-            proChamps.push({ ...champBase, score: c.pro_market_score || 0 });
+            proChamps.push({ ...champBase, score: c.sma_30d_pro || 0 });
         } else {
-            ladderChamps.push({ ...champBase, score: c.ladder_market_score || 0 });
+            ladderChamps.push({ ...champBase, score: c.sma_30d_ladder || 0 });
         }
     });
 

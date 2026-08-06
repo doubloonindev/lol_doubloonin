@@ -13,7 +13,7 @@
     {:else}
         <div class="holdings-grid">
             <div class="grid-header">
-                <div class="col-champ">Asset</div>
+                <div class="col-asset">Asset</div>
                 <div class="col-shares">Shares</div>
                 <div class="col-price">Avg Buy / Current</div>
                 <div class="col-value">Total Value</div>
@@ -21,11 +21,12 @@
             </div>
 
             {#each portfolio as item}
+                <!-- Note: As you add new games, you can make this href dynamic based on a category property! -->
                 <a
                     href="/champion/{encodeURIComponent(item.alias)}"
                     class="holding-row"
                 >
-                    <div class="col-champ">
+                    <div class="col-asset">
                         <img src={item.image} alt={item.name} />
                         <strong>{item.name}</strong> 
                     </div>
@@ -68,15 +69,26 @@
         border: 1px dashed #374151;
     }
 
+    .empty-state p {
+        color: #9ca3af;
+        font-size: 1.1rem;
+        margin-bottom: 15px;
+    }
+
     .market-link {
         display: inline-block;
-        margin-top: 15px;
         padding: 12px 24px;
         background: #d4af37;
         color: #030712;
         text-decoration: none;
         font-weight: bold;
         border-radius: 8px;
+        transition: transform 0.1s, background 0.2s;
+    }
+
+    .market-link:hover {
+        background: #fce68a;
+        transform: translateY(-2px);
     }
 
     .holdings-grid {
@@ -115,42 +127,48 @@
         border-color: #4b5563;
     }
 
-    .col-champ {
+    .col-asset {
         flex: 2;
         display: flex;
         align-items: center;
         gap: 15px;
         font-size: 1.1rem;
     }
+    
     .col-shares {
         flex: 1;
         font-weight: bold;
         font-size: 1.2rem;
     }
+    
     .col-price {
         flex: 1.5;
         color: #9ca3af;
     }
+    
     .col-value {
         flex: 1;
         font-weight: bold;
     }
+    
     .col-yield {
         flex: 1;
         text-align: right;
         font-weight: bold;
     }
 
-    .col-champ img {
+    .col-asset img {
         width: 40px;
         height: 40px;
         border-radius: 50%;
         border: 2px solid #4b5563;
+        object-fit: cover;
     }
 
     .col-price .avg {
         color: #d1d5db;
     }
+    
     .col-price .current {
         color: #d4af37;
         font-weight: bold;
@@ -159,6 +177,7 @@
     .positive-text {
         color: #10b981;
     }
+    
     .negative-text {
         color: #ef4444;
     }
@@ -173,7 +192,7 @@
             gap: 10px;
             padding: 20px;
         }
-        .col-champ,
+        .col-asset,
         .col-shares,
         .col-price,
         .col-value,

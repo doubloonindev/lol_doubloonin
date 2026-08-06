@@ -3,7 +3,6 @@ import { redirect, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
-    // ... (Your existing load function stays exactly the same) ...
     const { data: { user } } = await supabase.auth.getUser();
 
     if (!user) {
@@ -29,32 +28,56 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     let totalPortfolioValue = 0;
     let dailyYield = 0;
     
-    // 4. Build Portfolio
+ // 4. Build Portfolio using the Universal Market Structure
     if (holdings && holdings.length > 0) {
-        const championIds = holdings.map(h => h.champion_id);
+        // These are now true UUIDs from your updated table!
+        const assetIds = holdings.map(h => h.asset_id);
 
-        const { data: champions } = await supabase
+        // Fetch universal details from public.market_assets using UUID
+        const { data: assets } = await supabase
+            .from('market_assets')
+            .select('asset_id, external_id, category, name, current_price')
+            .in('asset_id', assetIds);
+
+        // Extract the external_ids (e.g., '64') to fetch game-specific yields
+        const externalIds = assets?.map(a => a.external_id) || [];
+
+        // Fetch dynamic payouts from game-specific schemas
+        const { data: lolPayouts } = await supabase
             .schema('lol')
-            .from('champion_market_scores')
-            .select('champion_id, champion_name, champion_alias, price, payout')
-            .in('champion_id', championIds);
+            .from('champion_market_30d_aggregated')
+            .select('champion_id, champion_alias, payout')
+            .in('champion_id', externalIds);
 
-        if (champions) {
+        if (assets) {
             portfolio = holdings.map(h => {
-                const champ = champions.find(c => c.champion_id === h.champion_id);
-                const currentPrice = champ?.price || 0;
-                const payout = champ?.payout || 0;
+                // Match perfectly on the new UUID
+                const asset = assets.find(a => a.asset_id === h.asset_id); 
+                const currentPrice = asset?.current_price || 0;
+                
+                let payout = 0;
+                let alias = asset?.name || 'Unknown';
+                let image = '';
+
+                if (asset?.category?.includes('lol')) {
+                    // Match on external_id for League-specific data
+                    const lolData = lolPayouts?.find(l => l.champion_id.toString() === asset.external_id);
+                    payout = lolData?.payout || 0;
+                    alias = lolData?.champion_alias || asset.name;
+                    
+                    const cleanName = asset.name.replace(/[^a-zA-Z0-9]/g, '') || '';
+                    image = `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
+                } else {
+                    image = 'https://via.placeholder.com/150?text=Asset';
+                }
 
                 const totalValue = h.shares * currentPrice;
                 const dailyContribution = h.shares * payout;
 
-                const cleanName = champ?.champion_name.replace(/[^a-zA-Z0-9]/g, '') || '';
-                const image = `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
-
                 return {
-                    id: h.champion_id,
-                    name: champ?.champion_name || 'Unknown',
-                    alias: champ?.champion_alias || champ?.champion_name || 'Unknown',
+                    id: h.asset_id, // The UUID
+                    name: asset?.name || 'Unknown',
+                    alias: alias,
                     image,
                     shares: h.shares,
                     avgBuyPrice: Number(h.average_buy_price).toFixed(2),
@@ -127,7 +150,6 @@ export const actions: Actions = {
         };
     },
     
-    // ✨ NEW: The secure server-side logout action
     logout: async ({ locals: { supabase } }) => {
         await supabase.auth.signOut();
         redirect(303, '/');
