@@ -28,7 +28,7 @@
 
 {#if players && players.length > 0}
     <div class="top-players-section">
-        <h3>Top Ladder Contributors</h3>
+        <h3>Top Ladder Players</h3>
         <div class="players-list">
             {#each players as player, i}
                 {@const rId = formatRiotId(player.name)}

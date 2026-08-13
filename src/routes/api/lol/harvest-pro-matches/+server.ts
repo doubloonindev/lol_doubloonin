@@ -114,10 +114,11 @@ function parseChampionString(champString: string): string[] {
 
 async function fetchTournamentMatches(tournamentName: string, authCookieString: string) {
     try {
-        console.log(`\n📡 Fetching ${tournamentName} matches from the last 1 day...`);
+        console.log(`\n📡 Fetching ${tournamentName} matches from the last 3 days...`);
 
-        const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
-        const dateString = oneDayAgo.toISOString().replace('T', ' ').slice(0, 19);
+        // const oneDayAgo = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000);
+        const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+        const dateString = threeDaysAgo.toISOString().replace('T', ' ').slice(0, 19);
 
         const url = new URL("https://lol.fandom.com/api.php");
         const params = {

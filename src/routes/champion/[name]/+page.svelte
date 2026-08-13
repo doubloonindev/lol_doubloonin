@@ -1,30 +1,25 @@
 <script lang="ts">
     import type { PageData, ActionData } from "./$types";
 
-    // Import our clean new components
     import ChampionHeader from "$lib/features/champions/details/ChampionHeader.svelte";
     import TradeTerminal from "$lib/features/champions/details/TradeTerminal.svelte";
     import ChampionStats from "$lib/features/champions/details/ChampionStats.svelte";
     import TopContributors from "$lib/features/champions/details/TopContributors.svelte";
     import GuestUpgradeModal from "$lib/features/auth/GuestUpgradeModal.svelte";
-    // import PriceChart from "$lib/features/champions/details/PriceChart.svelte";
-    import PriceChart from "$lib/features/champions/details/PriceChartJS.svelte";
-  
+    
+    import PriceChart from "$lib/features/champions/details/PriceChart.svelte";
+    import PayoutChart from "$lib/features/champions/details/PayoutChart.svelte";
+    import MarketChart from "$lib/features/champions/details/MarketChart.svelte";
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
-    // Master state controlled by the parent
     let champ = $state(data.champion);
     let userBalance = $state(data.userFinance.balance);
     let sharesOwned = $state(data.userFinance.sharesOwned);
     let isLoggedIn = $derived(data.userFinance.isLoggedIn);
-
-    // ✨ MODAL STATE
     let showGuestModal = $state(false);
 
-// ✨ WATCH FOR SUCCESSFUL TRADES
     $effect(() => {
-        // If the trade form returns a success message AND the server told us they are a guest
         if (form?.success && form?.isGuest) {
             showGuestModal = true;
         }
@@ -41,14 +36,30 @@
     <a href="/" class="back-button">← Back to Market</a>
 
     <ChampionHeader {champ} />
+    <!-- <ChampionStats {champ} /> -->
 
-    <ChampionStats {champ} />
-
-    <h3 class="section-title">Price History</h3>
-    <PriceChart 
-        data={data.priceHistory} 
-        payoutData={data.payoutHistory} 
-    />
+   <div class="charts-container">
+        <div class="chart-block">
+            <MarketChart 
+                title="Price History"
+                data={data.priceHistory} 
+                dataKey="price"
+                color="#d4af37"
+                label="Price (DBL)"
+                emptyMessage="No price history available."
+            />
+        </div>
+        <div class="chart-block">
+            <MarketChart 
+                title="Payout History"
+                data={data.payoutHistory} 
+                dataKey="payout"
+                color="#9ca3af"
+                label="Payout Yield"
+                emptyMessage="No payout history available."
+            />
+        </div>
+    </div>
 
     <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
 
@@ -124,5 +135,34 @@
     .back-button:hover {
         background: rgba(212, 175, 55, 0.2);
         color: #fce68a;
+    }
+
+    /* ✨ Chart Grid CSS */
+    .charts-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 24px;
+        margin: 40px 0;
+    }
+
+    /* On larger screens, snap to 50/50 split */
+    @media (min-width: 800px) {
+        .charts-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+
+    /* ✨ Chart Layout CSS (Stacked) */
+    .charts-container {
+        display: flex;
+        flex-direction: column;
+        gap: 40px; /* Increased gap to visually separate the two large charts */
+        margin: 40px 0;
+    }
+
+    .chart-block {
+        display: flex;
+        flex-direction: column;
+        width: 100%; /* Ensure it spans the full container */
     }
 </style>

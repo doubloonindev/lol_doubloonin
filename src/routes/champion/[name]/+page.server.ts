@@ -137,9 +137,11 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             bans: champRaw?.ban_count || 0,
             wins: champRaw?.win_count || 0,
             losses: champRaw?.loss_count || 0,
-            price: marketAsset.current_price || 100,
-            topPlayers: champAgg.top_players || [],
-            topTeams: champAgg.top_teams || []
+            price: marketAsset.current_price || 1000,
+            
+            // ✨ NEW: Slice the arrays right here so the client only downloads the top 3!
+            topPlayers: (champAgg.top_players || []).slice(0, 3),
+            topTeams: (champAgg.top_teams || []).slice(0, 3)
         },
         
         priceHistory: historyData || [],

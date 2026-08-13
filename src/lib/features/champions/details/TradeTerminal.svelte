@@ -22,14 +22,13 @@
     let tradeMessage = $state("");
 
     $effect(() => {
-        if (form) {
+        if (form && !isProcessing) { // ✨ Wait for processing to finish before showing results
             if (form.error) {
                 tradeMessage = `❌ Trade Failed: ${form.error}`;
             } else if (form.success) {
                 const actionStr = form.isBuy ? "Bought" : "Sold";
                 tradeMessage = `✅ ${actionStr} ${form.shares} shares for ${form.transactionValue} DBL!`;
 
-                // These instantly update the parent's state because of $bindable()!
                 price = form.newPrice;
                 userBalance = form.newBalance;
                 sharesOwned = form.newShares;
@@ -70,9 +69,16 @@
         <form
             method="POST"
             action="?/trade"
-            use:enhance={() => {
+            use:enhance={({ submitter }) => {
                 isProcessing = true;
-                tradeMessage = "";
+                
+                // ✨ Determine if they clicked Buy or Sell
+                const actionType = submitter?.getAttribute('value');
+                const actionText = actionType === 'buy' ? 'Buying' : 'Selling';
+                
+                // ✨ Show immediate, contextual feedback
+                tradeMessage = `⏳ ${actionText} ${tradeAmount} shares...`;
+
                 return async ({ update }) => {
                     isProcessing = false;
                     await update({ reset: false });
@@ -99,21 +105,27 @@
                         type="submit"
                         name="action_type"
                         value="buy"
-                        class="buy-btn">BUY</button
-                    >
+                        class="buy-btn">
+                        {isProcessing && tradeMessage.includes('Buying') ? 'PROCESSING...' : 'BUY'}
+                    </button>
                     <button
                         type="submit"
                         name="action_type"
                         value="sell"
-                        class="sell-btn">SELL</button
-                    >
+                        class="sell-btn">
+                        {isProcessing && tradeMessage.includes('Selling') ? 'PROCESSING...' : 'SELL'}
+                    </button>
                 </div>
             </div>
         </form>
     </fieldset>
 
     {#if tradeMessage}
-        <p class="trade-feedback" class:error={tradeMessage.includes("❌")}>
+        <p 
+            class="trade-feedback" 
+            class:error={tradeMessage.includes("❌")}
+            class:processing={isProcessing}
+        >
             {tradeMessage}
         </p>
     {/if}
@@ -274,6 +286,44 @@
         background: rgba(239, 68, 68, 0.1);
         border-color: rgba(239, 68, 68, 0.3);
         color: #f87171;
+    }
+
+    @media (max-width: 600px) {
+        .controls {
+            flex-direction: column;
+            align-items: stretch;
+        }
+    }
+
+    .trade-feedback {
+        margin-top: 20px;
+        padding: 15px;
+        background: rgba(16, 185, 129, 0.1);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        border-radius: 8px;
+        color: #34d399;
+        text-align: center;
+        transition: all 0.3s ease;
+    }
+    
+    .trade-feedback.error {
+        background: rgba(239, 68, 68, 0.1);
+        border-color: rgba(239, 68, 68, 0.3);
+        color: #f87171;
+    }
+
+    /* ✨ NEW: Processing Animation */
+    .trade-feedback.processing {
+        background: rgba(212, 175, 55, 0.1);
+        border-color: rgba(212, 175, 55, 0.3);
+        color: #d4af37;
+        animation: pulse 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+        0% { opacity: 0.6; box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
+        50% { opacity: 1; box-shadow: 0 0 10px rgba(212, 175, 55, 0.2); }
+        100% { opacity: 0.6; box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
     }
 
     @media (max-width: 600px) {

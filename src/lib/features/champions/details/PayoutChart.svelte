@@ -15,53 +15,29 @@
 
     ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, TimeScale);
 
-    type DataPoint = { recorded_at: string; price?: number; payout?: number };
+    type DataPoint = { recorded_at: string; payout?: number };
 
-    // ✨ Accept both datasets as props
-    let { data = [], payoutData = [] }: { data: DataPoint[], payoutData: DataPoint[] } = $props();
+    let { data = [] }: { data: DataPoint[] } = $props();
 
     type Timeframe = '1D' | '1W' | '1M' | '1Y' | 'ALL';
     let activeTimeframe = $state<Timeframe>('ALL');
-    
-    // ✨ State to control the toggle
-    let showPayout = $state(false);
 
     let chartData = $derived({
         datasets: [
-            // Dataset 1: The Gold Price Line
             {
-                label: 'Price (DBL)',
+                label: 'Payout Yield',
                 data: data.map(point => {
-                    const safeDateStr = point.recorded_at.replace(/\.\d+/, '').replace(' ', 'T');
-                    return { x: new Date(safeDateStr).getTime(), y: Number(point.price) };
-                }),
-                borderColor: '#d4af37', 
-                backgroundColor: 'rgba(212, 175, 55, 0.1)',
-                borderWidth: 2,
-                tension: 0, 
-                pointRadius: 3, 
-                pointBackgroundColor: '#d4af37',
-                pointBorderColor: '#030712',
-                yAxisID: 'y', // Assign to the left axis
-            },
-            
-            // ✨ Dataset 2: The Silver Payout Line (Conditionally rendered)
-            ...(showPayout ? [{
-                label: 'Payout',
-                data: payoutData.map(point => {
                     const safeDateStr = point.recorded_at.replace(/\.\d+/, '').replace(' ', 'T');
                     return { x: new Date(safeDateStr).getTime(), y: Number(point.payout) };
                 }),
-                borderColor: '#9ca3af', // Silver/gray to contrast the gold
-                backgroundColor: 'transparent',
+                borderColor: '#9ca3af', 
+                backgroundColor: 'rgba(156, 163, 175, 0.1)',
                 borderWidth: 2,
-                //borderDash: [5, 5], // Make it a dashed line to visually separate it from price
-                // tension: 0,
-                pointRadius: 2,
+                tension: 0,
+                pointRadius: 3,
                 pointBackgroundColor: '#9ca3af',
                 pointBorderColor: '#030712',
-                yAxisID: 'y1', // Assign to the new right axis
-            }] : [])
+            }
         ]
     });
 
@@ -76,7 +52,7 @@
                 axis: 'x',
                 backgroundColor: 'rgba(10, 10, 15, 0.9)',
                 titleColor: '#8b949e',
-                bodyColor: '#e5e7eb', // Changed to a neutral color since it now shows two values
+                bodyColor: '#9ca3af',
                 borderColor: 'rgba(255, 255, 255, 0.05)',
                 borderWidth: 1,
                 padding: 10,
@@ -103,18 +79,8 @@
             y: {
                 type: 'linear',
                 display: true,
-                position: 'left',
                 grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                ticks: { color: '#d4af37' }, // Tint left ticks gold
-                border: { display: false }
-            },
-            // ✨ The New Right-Side Payout Axis
-            y1: {
-                type: 'linear',
-                display: showPayout, // Only show the axis if the line is visible
-                position: 'right',
-                grid: { drawOnChartArea: false }, // Prevent overlapping grid lines
-                ticks: { color: '#9ca3af' }, // Tint right ticks silver
+                ticks: { color: '#9ca3af' }, // Silver ticks
                 border: { display: false }
             }
         }
@@ -122,7 +88,7 @@
 
     let crosshairX: number | null = null;
     const crosshairPlugin = {
-        id: 'crosshair',
+        id: 'crosshair_payout',
         afterEvent: (chart: any, args: any) => {
             const { type, x, y } = args.event;
             const { left, right, top, bottom } = chart.chartArea;
@@ -135,12 +101,10 @@
         afterDraw: (chart: any) => {
             if (crosshairX !== null) {
                 const ctx = chart.ctx;
-                const topY = chart.chartArea.top;
-                const bottomY = chart.chartArea.bottom;
                 ctx.save();
                 ctx.beginPath();
-                ctx.moveTo(crosshairX, topY);
-                ctx.lineTo(crosshairX, bottomY);
+                ctx.moveTo(crosshairX, chart.chartArea.top);
+                ctx.lineTo(crosshairX, chart.chartArea.bottom);
                 ctx.lineWidth = 1;
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'; 
                 ctx.stroke();
@@ -150,16 +114,12 @@
     };
 </script>
 
-<div class="chart-controls">
-    <label class="toggle-label">
-        <input type="checkbox" bind:checked={showPayout} />
-        Overlay Payout History
-    </label>
-
+<div class="chart-header">
+    <h3 class="chart-title">Payout History</h3>
     <div class="filter-controls">
         {#each ['1D', '1W', '1M', '1Y', 'ALL'] as tf}
             <button 
-                class="filter-btn" 
+                class="filter-btn silver" 
                 class:active={activeTimeframe === tf} 
                 onclick={() => activeTimeframe = tf as Timeframe}
             >
@@ -173,39 +133,16 @@
     {#if data.length > 0}
         <Line data={chartData} options={chartOptions} plugins={[crosshairPlugin]} />
     {:else}
-        <div class="empty-state">No price history available.</div>
+        <div class="empty-state">No payout history available.</div>
     {/if}
 </div>
 
 <style>
-    /* ✨ Header Layout */
-    .chart-controls {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 12px;
-    }
-
-    .toggle-label {
-        color: #8b949e;
-        font-size: 0.85rem;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        cursor: pointer;
-        transition: color 0.2s ease;
-    }
-
-    .toggle-label:hover {
-        color: #e5e7eb;
-    }
-
-    /* ✨ Timeframe Filters */
-    .filter-controls {
-        display: flex;
-        gap: 8px;
-    }
-
+    /* CSS is identical to PriceChart, but we target a silver aesthetic on the active button */
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .chart-title { margin: 0; font-size: 1.1rem; color: #e5e7eb; }
+    .filter-controls { display: flex; gap: 8px; }
+    
     .filter-btn {
         background: transparent;
         border: 1px solid rgba(255, 255, 255, 0.1);
@@ -217,22 +154,17 @@
         cursor: pointer;
         transition: all 0.2s ease;
     }
-
-    .filter-btn:hover {
-        background: rgba(255, 255, 255, 0.05);
-        color: #e5e7eb;
+    .filter-btn:hover { background: rgba(255, 255, 255, 0.05); color: #e5e7eb; }
+    
+    .filter-btn.silver.active {
+        background: rgba(156, 163, 175, 0.15);
+        border-color: #9ca3af;
+        color: #9ca3af;
     }
-
-    .filter-btn.active {
-        background: rgba(212, 175, 55, 0.15);
-        border-color: #d4af37;
-        color: #d4af37;
-    }
-
-    /* ✨ Chart Container */
+    
     .chart-wrapper {
         width: 100%;
-        height: 350px;
+        height: 300px;
         background: rgba(10, 10, 15, 0.6);
         border: 1px solid rgba(255, 255, 255, 0.05);
         border-radius: 12px;
@@ -242,9 +174,5 @@
         align-items: center;
         justify-content: center;
     }
-    
-    .empty-state {
-        color: #8b949e;
-        font-style: italic;
-    }
+    .empty-state { color: #8b949e; font-style: italic; }
 </style>
