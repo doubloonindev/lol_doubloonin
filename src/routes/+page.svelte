@@ -9,20 +9,14 @@
 
     let searchQuery = $state("");
 
-    let combinedChamps = $derived(
-        [...data.ladderChamps, ...data.proChamps].sort((a, b) => b.payout - a.payout)
-    );
-
+    // ✨ UPDATED: Directly filter data.marketChamps without needing to spread or sort
     let searchResults = $derived(
-        [...data.ladderChamps, ...data.proChamps]
-            .sort((a, b) => b.payout - a.payout)
-            .filter((c) =>
-                searchQuery && (
-                    // ✨ UPDATED: Added the "?." safe navigation operator to both checks
-                    c.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    c.apiName?.toLowerCase().includes(searchQuery.toLowerCase())
-                )
+        data.marketChamps.filter((c) =>
+            searchQuery && (
+                c.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                c.apiName?.toLowerCase().includes(searchQuery.toLowerCase())
             )
+        )
     );
 </script>
 
@@ -31,7 +25,8 @@
         <h1>Captain's Ledger</h1>
 
         {#if !searchQuery}
-            <MarketArch champions={combinedChamps} />
+            <!-- ✨ UPDATED: Pass data.marketChamps directly -->
+            <MarketArch champions={data.marketChamps} />
         {/if}
         
         <SearchBar bind:searchQuery={searchQuery} />
@@ -95,8 +90,6 @@
         letter-spacing: 2px;
         text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
     }
-
-    /* Movers CSS blocks have been moved to the new component */
 
     .search-results {
         margin-top: 40px;

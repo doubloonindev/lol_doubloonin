@@ -27,7 +27,7 @@
         <div class="mover-list">
             {#each topGainers as mover}
                 <!-- Keep champion_name in the URL route -->
-                <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
+                <a href="/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
                     <span 
                         class="mover-payout" 
                         class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
@@ -65,7 +65,7 @@
         <div class="mover-list">
             {#each biggestLosers as mover}
                 <!-- Keep champion_name in the URL route -->
-                <a href="/champion/{encodeURIComponent(mover.champion_name)}" class="mover-row">
+                <a href="/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
                     <span 
                         class="mover-payout" 
                         class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
