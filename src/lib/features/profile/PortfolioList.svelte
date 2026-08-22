@@ -17,18 +17,18 @@
                 <div class="col-shares">Shares</div>
                 <div class="col-price">Avg Buy / Current</div>
                 <div class="col-value">Total Value</div>
+                <div class="col-payout">Payout Rate</div>
                 <div class="col-yield">Daily Yield</div>
             </div>
 
             {#each portfolio as item}
-                <!-- Note: As you add new games, you can make this href dynamic based on a category property! -->
                 <a
                     href="/champion/{encodeURIComponent(item.alias)}"
                     class="holding-row"
                 >
                     <div class="col-asset">
                         <img src={item.image} alt={item.name} />
-                        <strong>{item.name}</strong> 
+                        <strong>{item.alias}</strong> 
                     </div>
                     <div class="col-shares">
                         {item.shares}
@@ -39,6 +39,13 @@
                     </div>
                     <div class="col-value">
                         {item.totalValue} DBL
+                    </div>
+                    <div 
+                        class="col-payout"
+                        class:positive-text={item.payout > 0}
+                        class:negative-text={item.payout < 0}
+                    >
+                        {item.payout > 0 ? "+" : ""}{item.payout} / sh
                     </div>
                     <div
                         class="col-yield"
@@ -127,6 +134,7 @@
         border-color: #4b5563;
     }
 
+    /* ✨ Flex adjustments to fit 6 columns gracefully */
     .col-asset {
         flex: 2;
         display: flex;
@@ -151,6 +159,12 @@
         font-weight: bold;
     }
     
+    .col-payout {
+        flex: 1;
+        font-family: monospace;
+        font-size: 1.05rem;
+    }
+
     .col-yield {
         flex: 1;
         text-align: right;
@@ -196,6 +210,7 @@
         .col-shares,
         .col-price,
         .col-value,
+        .col-payout,
         .col-yield {
             width: 100%;
             text-align: left;
