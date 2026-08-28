@@ -24,24 +24,24 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         .select('*')
         .eq('user_id', userId);
 
+    // Calculate continuous yield at request time
     let portfolio: any[] = [];
     let totalPortfolioValue = 0;
     let dailyYield = 0;
     let unindexedEarnedYield = 0;
 
-    // 3. Build Portfolio & Calculate Real-Time Accumulator Yield
+    const nowSec = Date.now() / 1000;
+
     if (holdings && holdings.length > 0) {
         const assetIds = holdings.map(h => h.asset_id);
 
-        // ✨ FIX 1: Add cumulative_yield_per_share to the universal assets query
         const { data: assets } = await supabase
             .from('market_assets')
-            .select('asset_id, external_id, category, name, current_price, cumulative_yield_per_share')
+            .select('asset_id, external_id, category, name, current_price, cumulative_yield_per_share, payout_rate_per_second, odometer_last_updated_at')
             .in('asset_id', assetIds);
 
         const externalIds = assets?.map(a => a.external_id) || [];
 
-        // ✨ FIX 2: Remove the odometer from the game-specific query (it's dead data now)
         const { data: lolData } = await supabase
             .schema('lol')
             .from('champion_market_30d_aggregated')
@@ -53,12 +53,16 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 const asset = assets.find(a => a.asset_id === h.asset_id);
                 const currentPrice = asset?.current_price || 0;
                 
-                // ✨ FIX 3: Pull the live odometer directly from the universal asset
-                const currentOdometer = Number(asset?.cumulative_yield_per_share || 0);
+                // Continuous Odometer formula evaluated at this second
+                const baseOdometer = Number(asset?.cumulative_yield_per_share || 0);
+                const ratePerSec = Number(asset?.payout_rate_per_second || 0);
+                const lastUpdatedSec = new Date(asset?.odometer_last_updated_at || 0).getTime() / 1000;
+                const elapsedSec = Math.max(0, nowSec - lastUpdatedSec);
+                const liveOdometer = baseOdometer + (ratePerSec * elapsedSec);
 
                 let payout = 0;
                 let alias = asset?.name || 'Unknown';
-                let image = '';
+                let image = 'https://via.placeholder.com/150?text=Asset';
 
                 if (asset?.category?.includes('lol')) {
                     const champ = lolData?.find(l => l.champion_id.toString() === asset.external_id);
@@ -67,15 +71,12 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
                     const cleanName = asset.name.replace(/[^a-zA-Z0-9]/g, '') || '';
                     image = `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
-                } else {
-                    image = 'https://via.placeholder.com/150?text=Asset';
                 }
 
-                const totalValue = h.shares * currentPrice;
                 const dailyContribution = h.shares * payout;
 
-                // Accumulator Math: (Current Odometer - Entry Index) * Shares
-                const holdingEarned = h.shares * Math.max(0, currentOdometer - Number(h.entry_index || 0));
+                // Live continuous earned yield
+                const holdingEarned = h.shares * (liveOdometer - Number(h.entry_index || 0));
                 unindexedEarnedYield += holdingEarned;
 
                 return {
@@ -86,8 +87,8 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                     shares: h.shares,
                     avgBuyPrice: Number(h.average_buy_price).toFixed(2),
                     currentPrice,
-                    totalValue,
-                    payout, 
+                    totalValue: h.shares * currentPrice,
+                    payout,
                     dailyContribution
                 };
             });
@@ -108,7 +109,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const actualBalance = wallet?.balance || 0;
     const dbPending = Number(wallet?.pending_payout || 0);
-    const totalPendingPayout = Math.max(0, dbPending + unindexedEarnedYield);
+    const totalPendingPayout = dbPending + unindexedEarnedYield;
 
     return {
         profile: {
@@ -126,7 +127,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
 export const actions: Actions = {
     redeem: async ({ locals: { supabase } }) => {
-        // Calls the claim_yield RPC function
         const { data: response, error: dbError } = await supabase.rpc('claim_yield');
 
         if (dbError) {
@@ -136,7 +136,9 @@ export const actions: Actions = {
 
         return {
             success: true,
-            claimedAmount: response.claimed_amount
+            claimedAmount: response.claimed_amount,
+            newPending: response.new_pending,
+            newBalance: response.new_balance
         };
     },
 

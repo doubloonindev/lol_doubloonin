@@ -21,7 +21,9 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'KeSPA Cup 2026', start: '2026-07-19', end: '2026-09-30' }
     ],
     LPL: [
-        { name: 'LPL 2026 Split 3', start: '2026-07-21', end: '2026-08-15' }
+        { name: 'LPL 2026 Split 3', start: '2026-07-21', end: '2026-08-15' },
+        { name: 'LPL 2026 Grand Finals', start: '2026-08-27', end: '2026-08-30' },
+        { name: 'LPL 2026 Regional Finals', start: '2026-09-16', end: '2026-09-18' }
     ],
     LCS: [
         { name: 'LCS 2026 Summer', start: '2026-07-23', end: '2026-09-18' }
