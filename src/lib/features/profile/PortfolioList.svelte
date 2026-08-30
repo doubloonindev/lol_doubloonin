@@ -45,7 +45,7 @@
                         class:positive-text={item.payout > 0}
                         class:negative-text={item.payout < 0}
                     >
-                        {item.payout > 0 ? "+" : ""}{item.payout} / sh
+                        {item.payout > 0 ? "+" : ""}{item.payout} / day
                     </div>
                     <div
                         class="col-yield"

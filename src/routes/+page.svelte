@@ -32,9 +32,11 @@
         <SearchBar bind:searchQuery={searchQuery} />
 
         {#if !searchQuery}
+            <!-- ✨ FIX: Pass the newly grouped time-based mover props instead of the old flat lists -->
             <MarketMovers 
-                topGainers={data.topGainers} 
-                biggestLosers={data.biggestLosers} 
+                movers1D={data.movers1D} 
+                movers7D={data.movers7D} 
+                movers30D={data.movers30D} 
             />
         {:else}
             <div class="search-results">

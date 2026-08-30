@@ -22,8 +22,8 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     ],
     LPL: [
         { name: 'LPL 2026 Split 3', start: '2026-07-21', end: '2026-08-15' },
-        { name: 'LPL 2026 Grand Finals', start: '2026-08-27', end: '2026-08-30' },
-        { name: 'LPL 2026 Regional Finals', start: '2026-09-16', end: '2026-09-18' }
+        { name: 'LPL 2026 Grand Finals', start: '2026-08-27', end: '2026-09-14' },
+        { name: 'LPL 2026 Regional Finals', start: '2026-09-15', end: '2026-09-20' }
     ],
     LCS: [
         { name: 'LCS 2026 Summer', start: '2026-07-23', end: '2026-09-18' }
@@ -41,6 +41,8 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     INTERNATIONAL: [
         { name: 'Esports World Cup 2026', start: '2026-07-14', end: '2026-08-15' },
         { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
+        { name: 'Worlds 2026 Main Event', start: '2026-10-15', end: '2026-11-20' },
+        { name: 'Worlds 2026 Play-In', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }
     ]
 };
