@@ -113,16 +113,18 @@ function parseChampionString(champString: string): string[] {
     return champString.split(',').map((c) => c.trim()).filter((c) => c.length > 0);
 }
 
-async function fetchTournamentMatches(tournamentName: string, authCookieString: string) {
+async function fetchTournamentData(tournamentName: string, authCookieString: string) {
     try {
-        console.log(`\n📡 Fetching ${tournamentName} matches from the last 3 days...`);
+        console.log(`\n📡 Syncing data for ${tournamentName} (last 3 days)...`);
 
-        // 72-hour lookback window
         const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
         const dateString = threeDaysAgo.toISOString().replace('T', ' ').slice(0, 19);
 
-        const url = new URL('https://lol.fandom.com/api.php');
-        const params = {
+        // ==========================================
+        // STEP 1: FETCH GAMES (Picks, Bans, Outcomes)
+        // ==========================================
+        const gamesUrl = new URL('https://lol.fandom.com/api.php');
+        gamesUrl.search = new URLSearchParams({
             action: 'cargoquery',
             format: 'json',
             tables: 'ScoreboardGames=SG',
@@ -130,52 +132,18 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
             where: `SG.Tournament LIKE '${tournamentName}%' AND SG.DateTime_UTC >= '${dateString}'`,
             order_by: 'SG.DateTime_UTC DESC',
             limit: '100'
-        };
+        } as any).toString();
 
-        url.search = new URLSearchParams(params as any).toString();
-
-        let retries = 3;
-        let delayMs = 10000;
-
-        while (retries > 0) {
-            const response = await fetch(url.toString(), {
-                headers: {
-                    'User-Agent': `RuneterraMarketApp_Dev_Refined_${Date.now()}/1.0`,
-                    'Accept-Encoding': 'gzip, deflate',
-                    'Cookie': authCookieString
-                }
-            });
-
-            if (response.status === 429) {
-                console.warn(`⚠️ HTTP 429 Rate Limit. Retrying in ${delayMs / 1000} seconds...`);
-                await sleep(delayMs);
-                delayMs *= 2;
-                retries--;
-                continue;
+        const gamesRes = await fetch(gamesUrl.toString(), {
+            headers: {
+                'User-Agent': `RuneterraMarketApp_Dev_${Date.now()}/1.0`,
+                'Cookie': authCookieString
             }
+        });
+        const gamesData = await gamesRes.json();
 
-            const data = await response.json();
-
-            if (data.error) {
-                if (data.error.info.toLowerCase().includes('rate limit') || data.error.code === 'ratelimited') {
-                    console.warn(`⚠️ Fandom JSON Rate Limit. Retrying in ${delayMs / 1000} seconds...`);
-                    await sleep(delayMs);
-                    delayMs *= 2;
-                    retries--;
-                    continue;
-                }
-                console.error('❌ Fandom API Error:', data.error.info);
-                return;
-            }
-
-            const rawMatches = data.cargoquery;
-
-            if (!rawMatches || rawMatches.length === 0) {
-                console.log(`No matches found for ${tournamentName} since ${dateString} UTC.`);
-                return;
-            }
-
-            const formattedMatches = rawMatches.map((item: any) => {
+        if (gamesData.cargoquery?.length > 0) {
+            const formattedMatches = gamesData.cargoquery.map((item: any) => {
                 const match = item.title;
                 return {
                     tournament: match.Tournament,
@@ -190,30 +158,74 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
                 };
             });
 
-            // Deduplicate across the unique composite key (tournament + match_time + team1)
             const uniqueMatches = Array.from(
-                new Map(
-                    formattedMatches.map((match: any) => [
-                        `${match.tournament}_${match.match_time}_${match.team1}`,
-                        match
-                    ])
-                ).values()
+                new Map(formattedMatches.map((m: any) => [`${m.tournament}_${m.match_time}_${m.team1}`, m])).values()
             );
 
-            console.log(`💾 Found ${rawMatches.length} raw matches. Filtered to ${uniqueMatches.length} unique. Pushing to Supabase...`);
-
-            const { error: dbError } = await supabase
+            await supabase
                 .schema('lol')
                 .from('pro_matches')
                 .upsert(uniqueMatches, { onConflict: 'tournament, match_time, team1' });
 
-            if (dbError) {
-                console.error('❌ Failed to save matches:', dbError);
-            } else {
-                console.log(`✅ ${tournamentName} matches successfully updated!`);
-            }
-            return;
+            console.log(`✅ Saved ${uniqueMatches.length} match summaries to pro_matches.`);
         }
+
+        // Brief delay between API hits to respect rate limits
+        await sleep(2000);
+
+        // ==========================================
+        // STEP 2: FETCH PARTICIPANTS (KDA, CS, Matchups)
+        // ==========================================
+        const playersUrl = new URL('https://lol.fandom.com/api.php');
+        playersUrl.search = new URLSearchParams({
+            action: 'cargoquery',
+            format: 'json',
+            tables: 'ScoreboardPlayers=SP',
+            fields: 'SP.Tournament, SP.DateTime_UTC, SP.Team, SP.Link, SP.Champion, SP.Role, SP.Kills, SP.Deaths, SP.Assists, SP.CS, SP.DamageToChampions, SP.PlayerWin',
+            where: `SP.Tournament LIKE '${tournamentName}%' AND SP.DateTime_UTC >= '${dateString}'`,
+            order_by: 'SP.DateTime_UTC DESC',
+            limit: '500'
+        } as any).toString();
+
+        const playersRes = await fetch(playersUrl.toString(), {
+            headers: {
+                'User-Agent': `RuneterraMarketApp_Dev_${Date.now()}/1.0`,
+                'Cookie': authCookieString
+            }
+        });
+        const playersData = await playersRes.json();
+
+        if (playersData.cargoquery?.length > 0) {
+            const formattedParticipants = playersData.cargoquery.map((item: any) => {
+                const p = item.title;
+                return {
+                    match_time: p['DateTime UTC'].replace(' ', 'T') + 'Z',
+                    tournament: p.Tournament || tournamentName,
+                    team: p.Team,
+                    link: p.Link,
+                    champion: p.Champion,
+                    role: p.Role,
+                    kills: parseInt(p.Kills) || 0,
+                    deaths: parseInt(p.Deaths) || 0,
+                    assists: parseInt(p.Assists) || 0,
+                    cs: parseInt(p.CS) || 0,
+                    damage_to_champions: parseInt(p.DamageToChampions) || 0,
+                    player_win: p.PlayerWin === 'Yes'
+                };
+            });
+
+            const uniqueParticipants = Array.from(
+                new Map(formattedParticipants.map((p: any) => [`${p.match_time}_${p.link}`, p])).values()
+            );
+
+            await supabase
+                .schema('lol')
+                .from('pro_match_participants')
+                .upsert(uniqueParticipants, { onConflict: 'match_time, link' });
+
+            console.log(`✅ Saved ${uniqueParticipants.length} participant records to pro_match_participants.`);
+        }
+
     } catch (error) {
         console.error('Fetch attempt failed:', error);
     }
@@ -247,7 +259,7 @@ export async function GET({ request }: RequestEvent) {
 
         const authCookie = await authenticateFandom();
 
-        await fetchTournamentMatches(targetTournament, authCookie);
+        await fetchTournamentData(targetTournament, authCookie);
 
         const now = new Date();
         const nowMs = now.getTime();

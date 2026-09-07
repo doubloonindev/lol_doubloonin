@@ -5,41 +5,66 @@
         netWorth = $bindable(),
         balance = $bindable(),
         dailyYield,
-        pendingPayout = $bindable()
+        pendingPayout = $bindable(),
+        // ✨ ADDED: Fallback defaults to prevent undefined crashes
+        engagement = { current_streak: 0, last_action_date: null },
+        hasTradedToday = false
     }: {
         netWorth: number;
         balance: number;
         dailyYield: number;
         pendingPayout: number;
+        engagement?: { current_streak: number; last_action_date: string | null };
+        hasTradedToday?: boolean;
     } = $props();
 
+    // --- Yield Ledger State ---
     let yieldPerMs = $derived(dailyYield / 86400000);
     let visualPendingPayout = $state(0);
     let isProcessing = $state(false);
     let claimMessage = $state("");
 
-    // Baseline tracking for ticker animation
     let tickerStartPayout = $state(0);
     let tickerStartTime = $state(Date.now());
 
-    // Sync baseline whenever pendingPayout prop updates from the server
     $effect(() => {
         tickerStartPayout = pendingPayout;
         tickerStartTime = Date.now();
         visualPendingPayout = pendingPayout;
     });
 
-    // Run the continuous millisecond ticker
     $effect(() => {
         if (dailyYield === 0) return;
-
         const ticker = setInterval(() => {
             const elapsedMs = Date.now() - tickerStartTime;
             visualPendingPayout = tickerStartPayout + (elapsedMs * yieldPerMs);
         }, 50);
-
         return () => clearInterval(ticker);
     });
+
+    // --- Trading Streak State ---
+    let isClaimingStreak = $state(false);
+    let streakMessage = $state("");
+
+    // ✨ FIX 1: Use $derived.by() for blocks of logic
+    let streakStatus = $derived.by(() => {
+        if (!engagement.last_action_date) return 'BROKEN';
+        
+        const today = new Date();
+        const yesterday = new Date(today);
+        yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+        
+        const todayStr = today.toISOString().split('T')[0];
+        const yesterdayStr = yesterday.toISOString().split('T')[0];
+        const lastActionStr = new Date(engagement.last_action_date).toISOString().split('T')[0];
+        
+        if (lastActionStr === todayStr) return 'CLAIMED';
+        if (lastActionStr === yesterdayStr) return 'READY';
+        return 'BROKEN';
+    });
+
+    // Notice we removed the parenthesis () from streakStatus
+    let displayStreak = $derived(streakStatus === 'BROKEN' ? 0 : engagement.current_streak);
 </script>
 
 <div class="financial-overview">
@@ -61,7 +86,7 @@
     <div class="overview-card highlight">
         <h3>Pending Ledger</h3>
         <span class="big-number" class:negative-text={visualPendingPayout < 0}>
-            {visualPendingPayout > 0 ? "+" : ""}{visualPendingPayout.toFixed(4)} <span>DBL</span>
+            {visualPendingPayout > 0 ? "+" : ""}{visualPendingPayout.toFixed(3)} <span>DBL</span>
         </span>
         <p class="subtext">Unclaimed Yield</p>
 
@@ -77,7 +102,6 @@
                     isProcessing = false;
                     
                     if (result.type === 'success') {
-                        // 1. Explicitly type the expected server response
                         const data = result.data as { 
                             claimedAmount?: number; 
                             newPending?: number; 
@@ -89,7 +113,6 @@
                             ? Number(data.newPending) 
                             : Math.max(0, visualPendingPayout - claimed);
                         
-                        // 2. Synchronous UI Reset
                         tickerStartPayout = newPending;
                         tickerStartTime = Date.now();
                         visualPendingPayout = newPending;
@@ -130,6 +153,88 @@
         {#if claimMessage}
             <p class="claim-feedback" class:error={claimMessage.includes("❌")} class:processing={isProcessing}>
                 {claimMessage}
+            </p>
+        {/if}
+    </div>
+
+    <!-- Card 4: Daily Streak -->
+    <div class="overview-card">
+        <h3>🔥 Trading Streak</h3>
+        <span class="big-number">{displayStreak} <span>Days</span></span>
+        
+        <p class="subtext streak-msg">
+            {#if streakStatus === 'CLAIMED'}
+                You've secured your streak for today!
+            {:else if streakStatus === 'READY'}
+                {#if hasTradedToday}
+                    Your streak is alive. Claim your bonus!
+                {:else}
+                    Execute 1 trade today to continue your streak.
+                {/if}
+            {:else}
+                {#if hasTradedToday}
+                    Start a brand new streak today!
+                {:else}
+                    Execute 1 trade today to start a new streak.
+                {/if}
+            {/if}
+        </p>
+
+        <form
+            method="POST"
+            action="?/claimStreak"
+            style="margin-top: auto;"
+            use:enhance={() => {
+                isClaimingStreak = true;
+                streakMessage = "⏳ Claiming bonus...";
+
+                return async ({ result, update }) => {
+                    isClaimingStreak = false;
+                    
+                    if (result.type === 'success') {
+                        // ✨ FIX 2: Catch the newStreak variable from the backend
+                        const data = result.data as { bonusAmount?: number; newBalance?: number; newStreak?: number } | undefined;
+                        
+                        if (data?.newBalance !== undefined) {
+                            balance = Number(data.newBalance);
+                        }
+                        
+                        if (data?.newStreak !== undefined) {
+                            // Instantly update the UI without waiting for the page reload
+                            engagement.current_streak = Number(data.newStreak);
+                            engagement.last_action_date = new Date().toISOString(); 
+                        }
+                        
+                        streakMessage = `✅ Claimed ${data?.bonusAmount} DBL Bonus!`;
+                    } else if (result.type === 'failure') {
+                        const data = result.data as { error?: string } | undefined;
+                        streakMessage = `❌ Failed: ${data?.error || 'Unknown Error'}`;
+                    }
+                    
+                    await update({ reset: false });
+                };
+            }}
+        >
+            <button 
+                class="redeem-btn" 
+                class:btn-locked={!hasTradedToday || streakStatus === 'CLAIMED'}
+                disabled={!hasTradedToday || streakStatus === 'CLAIMED' || isClaimingStreak}
+            >
+                {#if isClaimingStreak}
+                    PROCESSING...
+                {:else if streakStatus === 'CLAIMED'}
+                    SECURED TODAY
+                {:else if !hasTradedToday}
+                    TRADE TO UNLOCK
+                {:else}
+                    CLAIM BONUS
+                {/if}
+            </button>
+        </form>
+
+        {#if streakMessage}
+            <p class="claim-feedback" class:error={streakMessage.includes("❌")} class:processing={isClaimingStreak}>
+                {streakMessage}
             </p>
         {/if}
     </div>
@@ -185,9 +290,13 @@
     }
 
     .subtext {
-        margin: 15px 0 0 0;
+        margin: 15px 0 15px 0;
         color: #6b7280;
         font-size: 0.9rem;
+    }
+
+    .streak-msg {
+        min-height: 2em; /* Prevents layout shifting based on text length */
     }
 
     .redeem-btn {
@@ -207,6 +316,12 @@
         background: #374151;
         color: #9ca3af;
         cursor: not-allowed;
+    }
+
+    .redeem-btn.btn-locked:disabled {
+        background: rgba(55, 65, 81, 0.5);
+        color: #6b7280;
+        border: 1px solid #374151;
     }
 
     .redeem-btn:not(:disabled):active {

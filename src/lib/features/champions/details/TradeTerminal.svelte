@@ -20,9 +20,12 @@
     let tradeAmount = $state(1);
     let isProcessing = $state(false);
     let tradeMessage = $state("");
+    
+    // ✨ NEW: Reference to hold our timeout function
+    let messageTimer: ReturnType<typeof setTimeout>; 
 
     $effect(() => {
-        if (form && !isProcessing) { // ✨ Wait for processing to finish before showing results
+        if (form && !isProcessing) { 
             if (form.error) {
                 tradeMessage = `❌ Trade Failed: ${form.error}`;
             } else if (form.success) {
@@ -33,6 +36,12 @@
                 userBalance = form.newBalance;
                 sharesOwned = form.newShares;
             }
+
+            // ✨ NEW: Clear any old timers, then set a fresh 10-second countdown
+            clearTimeout(messageTimer);
+            messageTimer = setTimeout(() => {
+                tradeMessage = "";
+            }, 10000);
         }
     });
 </script>
@@ -72,11 +81,12 @@
             use:enhance={({ submitter }) => {
                 isProcessing = true;
                 
-                // ✨ Determine if they clicked Buy or Sell
+                // ✨ NEW: Stop the 10-second clock immediately so it doesn't erase our loading state
+                clearTimeout(messageTimer);
+                
                 const actionType = submitter?.getAttribute('value');
                 const actionText = actionType === 'buy' ? 'Buying' : 'Selling';
                 
-                // ✨ Show immediate, contextual feedback
                 tradeMessage = `⏳ ${actionText} ${tradeAmount} shares...`;
 
                 return async ({ update }) => {

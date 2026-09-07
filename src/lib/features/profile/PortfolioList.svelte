@@ -1,5 +1,37 @@
 <script lang="ts">
     let { portfolio }: { portfolio: any[] } = $props();
+
+    // Track the active sort column and direction (-1 for descending, 1 for ascending)
+    // We default to 'totalValue' descending so the biggest bags are at the top
+    let sortKey = $state('totalValue');
+    let sortDirection = $state(-1);
+
+    function handleSort(key: string) {
+        if (sortKey === key) {
+            // If clicking the same column, toggle the direction
+            sortDirection *= -1;
+        } else {
+            // If clicking a new column, set it as the key and default to descending
+            sortKey = key;
+            sortDirection = -1;
+        }
+    }
+
+    // Automatically re-sort whenever portfolio, sortKey, or sortDirection changes
+    let sortedPortfolio = $derived([...portfolio].sort((a, b) => {
+        let valA = a[sortKey];
+        let valB = b[sortKey];
+
+        // Handle alphabetical sorting for the Asset name
+        if (typeof valA === 'string' && typeof valB === 'string') {
+            return valA.localeCompare(valB) * sortDirection;
+        }
+
+        // Handle numeric sorting for everything else
+        if (valA < valB) return -1 * sortDirection;
+        if (valA > valB) return 1 * sortDirection;
+        return 0;
+    }));
 </script>
 
 <div class="portfolio-section">
@@ -13,19 +45,30 @@
     {:else}
         <div class="holdings-grid">
             <div class="grid-header">
-                <div class="col-asset">Asset</div>
-                <div class="col-shares">Shares</div>
-                <div class="col-price">Avg Buy / Current</div>
-                <div class="col-value">Total Value</div>
-                <div class="col-payout">Payout Rate</div>
-                <div class="col-yield">Daily Yield</div>
+                <button class="col-asset sortable" onclick={() => handleSort('alias')}>
+                    Asset {sortKey === 'alias' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
+                <button class="col-shares sortable" onclick={() => handleSort('shares')}>
+                    Shares {sortKey === 'shares' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
+                <!-- Sorting by currentPrice as a logical proxy for the price column -->
+                <button class="col-price sortable" onclick={() => handleSort('currentPrice')}>
+                    Avg Buy / Current {sortKey === 'currentPrice' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
+                <button class="col-value sortable" onclick={() => handleSort('totalValue')}>
+                    Total Value {sortKey === 'totalValue' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
+                <button class="col-payout sortable" onclick={() => handleSort('payout')}>
+                    Payout Rate {sortKey === 'payout' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
+                <button class="col-yield sortable align-right" onclick={() => handleSort('dailyContribution')}>
+                    Daily Yield {sortKey === 'dailyContribution' ? (sortDirection === 1 ? '↑' : '↓') : ''}
+                </button>
             </div>
 
-            {#each portfolio as item}
-                <a
-                    href="/champion/{encodeURIComponent(item.alias)}"
-                    class="holding-row"
-                >
+            <!-- ✨ Update the loop to use the sorted array -->
+            {#each sortedPortfolio as item}
+                <a href="/champion/{encodeURIComponent(item.alias)}" class="holding-row">
                     <div class="col-asset">
                         <img src={item.image} alt={item.name} />
                         <strong>{item.alias}</strong> 
@@ -114,6 +157,26 @@
         border-bottom: 1px solid #374151;
     }
 
+    /* ✨ Added styles for the sortable header buttons */
+    .sortable {
+        background: none;
+        border: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        padding: 0;
+        transition: color 0.2s;
+    }
+    
+    .sortable:hover {
+        color: #f3f4f6;
+    }
+
+    .sortable.align-right {
+        text-align: right;
+    }
+
     .holding-row {
         display: flex;
         align-items: center;
@@ -134,7 +197,7 @@
         border-color: #4b5563;
     }
 
-    /* ✨ Flex adjustments to fit 6 columns gracefully */
+    /* Flex adjustments to fit 6 columns gracefully */
     .col-asset {
         flex: 2;
         display: flex;

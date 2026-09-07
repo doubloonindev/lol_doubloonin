@@ -11,20 +11,29 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const userId = user.id;
 
-    // 1. Fetch liquid balance and pending vault (last_checkpoint is removed)
+    // 1. Fetch liquid balance and pending vault
     const { data: wallet } = await supabase
         .from('user_wallets')
         .select('balance, pending_payout')
         .eq('id', userId)
         .single();
 
-    // 2. Fetch user holdings (including entry_index for accumulator math)
+    // ✨ ADDED: Fetch engagement data (streaks)
+    const { data: engagementData } = await supabase
+        .from('user_engagement')
+        .select('current_streak, last_action_date')
+        .eq('user_id', userId)
+        .single();
+
+    // Fallback if they are a brand new player and don't have a row yet
+    const engagement = engagementData || { current_streak: 0, last_action_date: null };
+
+    // 2. Fetch user holdings
     const { data: holdings } = await supabase
         .from('user_holdings')
         .select('*')
         .eq('user_id', userId);
 
-    // Calculate continuous yield at request time
     let portfolio: any[] = [];
     let totalPortfolioValue = 0;
     let dailyYield = 0;
@@ -53,7 +62,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 const asset = assets.find(a => a.asset_id === h.asset_id);
                 const currentPrice = asset?.current_price || 0;
                 
-                // Continuous Odometer formula evaluated at this second
                 const baseOdometer = Number(asset?.cumulative_yield_per_share || 0);
                 const ratePerSec = Number(asset?.payout_rate_per_second || 0);
                 const lastUpdatedSec = new Date(asset?.odometer_last_updated_at || 0).getTime() / 1000;
@@ -74,8 +82,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 }
 
                 const dailyContribution = h.shares * payout;
-
-                // Live continuous earned yield
                 const holdingEarned = h.shares * (liveOdometer - Number(h.entry_index || 0));
                 unindexedEarnedYield += holdingEarned;
 
@@ -107,6 +113,13 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         .order('created_at', { ascending: false })
         .limit(50);
 
+    // ✨ ADDED: Check if the user has executed a trade today (UTC time)
+    const todayStr = new Date().toISOString().split('T')[0];
+    const hasTradedToday = transactions?.some(tx => 
+        (tx.transaction_type === 'BUY' || tx.transaction_type === 'SELL') && 
+        tx.created_at.startsWith(todayStr)
+    ) || false;
+
     const actualBalance = wallet?.balance || 0;
     const dbPending = Number(wallet?.pending_payout || 0);
     const totalPendingPayout = dbPending + unindexedEarnedYield;
@@ -121,7 +134,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             pendingPayout: totalPendingPayout,
             portfolio,
             transactions: transactions || []
-        }
+        },
+        // ✨ ADDED: Export engagement state to the frontend
+        engagement,
+        hasTradedToday
     };
 };
 
@@ -138,6 +154,23 @@ export const actions: Actions = {
             success: true,
             claimedAmount: response.claimed_amount,
             newPending: response.new_pending,
+            newBalance: response.new_balance
+        };
+    },
+
+    // ✨ ADDED: Action to claim the daily streak bonus
+    claimStreak: async ({ locals: { supabase } }) => {
+        const { data: response, error: dbError } = await supabase.rpc('claim_streak_bonus');
+
+        if (dbError) {
+            console.error('Streak Claim Error:', dbError);
+            return fail(400, { error: dbError.message });
+        }
+
+        return {
+            success: true,
+            bonusAmount: response.bonus_amount,
+            newStreak: response.new_streak,
             newBalance: response.new_balance
         };
     },

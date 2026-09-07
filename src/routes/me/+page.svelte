@@ -21,12 +21,14 @@
     <!-- Clean Header -->
     <ProfileHeader email={profile.email || "Guest Captain"} />
 
-    <FinancialOverview
-        netWorth={profile.netWorth}
-        balance={profile.balance}
-        dailyYield={profile.dailyYield}
-        pendingPayout={profile.pendingPayout}
-    />
+    <FinancialOverview 
+    bind:netWorth={data.profile.netWorth}
+    bind:balance={data.profile.balance}
+    dailyYield={data.profile.dailyYield}
+    bind:pendingPayout={data.profile.pendingPayout}
+    engagement={data.engagement} 
+    hasTradedToday={data.hasTradedToday} 
+/>
 
     <PortfolioList portfolio={profile.portfolio} />
 
