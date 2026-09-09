@@ -80,7 +80,10 @@ async function authenticateFandom(): Promise<string> {
     return `${sessionCookies}; ${extractCookies(loginRes)}`;
 }
 
-async function fetchParticipantsOnly(tournamentName: string, authCookieString: string) {
+// ✨ UPDATED: Now returns a stats object so we can use it in the Discord payload
+async function fetchParticipantsOnly(tournamentName: string, authCookieString: string): Promise<{ raw: number, unique: number }> {
+    let resultStats = { raw: 0, unique: 0 };
+    
     try {
         console.log(`\n👤 Fetching detailed participant data for ${tournamentName}...`);
 
@@ -124,20 +127,21 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
                     retries--;
                     continue;
                 }
-                console.error('❌ Fandom API Error:', playersData.error.info);
-                return;
+                throw new Error(`Fandom API Error: ${playersData.error.info}`);
             }
 
             if (!playersData.cargoquery || playersData.cargoquery.length === 0) {
                 console.log(`No player records found for ${tournamentName} since ${dateString} UTC.`);
-                return;
+                return resultStats;
             }
+
+            resultStats.raw = playersData.cargoquery.length;
 
             const formattedParticipants = playersData.cargoquery.map((item: any) => {
                 const p = item.title;
                 return {
                     match_time: p['DateTime UTC'].replace(' ', 'T') + 'Z',
-                    tournament: p.Tournament || tournamentName, // Smart fallback if Fandom drops the column
+                    tournament: p.Tournament || tournamentName,
                     team: p.Team,
                     link: p.Link,
                     champion: p.Champion,
@@ -155,39 +159,100 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
                 new Map(formattedParticipants.map((p: any) => [`${p.match_time}_${p.link}`, p])).values()
             );
 
+            resultStats.unique = uniqueParticipants.length;
+
             const { error: dbError } = await supabase
                 .schema('lol')
                 .from('pro_match_participants')
                 .upsert(uniqueParticipants, { onConflict: 'match_time, link' });
 
-            if (dbError) {
-                console.error('❌ Failed to save participant records:', dbError);
-            } else {
-                console.log(`✅ Saved ${uniqueParticipants.length} participant records!`);
-            }
-            return; // Exit the retry loop on success
+            if (dbError) throw dbError;
+            
+            console.log(`✅ Saved ${uniqueParticipants.length} participant records!`);
+            return resultStats; 
         }
     } catch (error) {
         console.error('❌ Participant sync failed:', error);
+        throw error; // Throw to the main GET handler to trigger a failed webhook
     }
+    return resultStats;
 }
 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) return json({ error: 'Unauthorized' }, { status: 401 });
 
+    const startTime = performance.now();
+
     try {
         const activeTournaments = getActiveTournaments();
-        if (activeTournaments.length === 0) return json({ success: true, message: 'No active tournaments.' });
+        if (activeTournaments.length === 0) {
+            return json({ success: true, message: 'No active tournaments.' });
+        }
 
         const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
         const targetTournament = activeTournaments[totalThirtyMinSegments % activeTournaments.length];
 
         const authCookie = await authenticateFandom();
-        await fetchParticipantsOnly(targetTournament, authCookie);
+        
+        // Grab the stats returned from our fetcher
+        const fetchStats = await fetchParticipantsOnly(targetTournament, authCookie);
 
-        return json({ success: true, message: `Participant sync completed for: ${targetTournament}.` });
+        const endTime = performance.now();
+        const executionTimeMs = Math.round(endTime - startTime);
+
+        // ✨ NEW: Discord Webhook Integration for Pro Stats
+        if (env.DISCORD_WEBHOOK_URL) {
+            try {
+                const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915; // Green if records found, Grey if empty
+                const embedTitle = fetchStats.unique > 0 ? "👤 Pro Player Stats Synced" : "💤 No New Pro Stats Found";
+
+                await fetch(env.DISCORD_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        embeds: [{
+                            title: embedTitle,
+                            color: embedColor,
+                            fields: [
+                                { name: "Tournament", value: `${targetTournament}`, inline: false },
+                                { name: "Raw Records Fetched", value: `${fetchStats.raw}`, inline: true },
+                                { name: "Unique Records Upserted", value: `${fetchStats.unique}`, inline: true },
+                                { name: "Execution Time", value: `${executionTimeMs} ms`, inline: true }
+                            ],
+                            timestamp: new Date().toISOString()
+                        }]
+                    })
+                });
+            } catch (discordError) {
+                console.error("⚠️ Failed to send Discord webhook:", discordError);
+            }
+        }
+
+        return json({ 
+            success: true, 
+            message: `Participant sync completed for: ${targetTournament}.`,
+            stats: fetchStats,
+            executionTimeMs 
+        });
+
     } catch (error: any) {
+        // ✨ NEW: Send a red alert to Discord if the CRON completely fails
+        if (env.DISCORD_WEBHOOK_URL) {
+            await fetch(env.DISCORD_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    embeds: [{
+                        title: "❌ Pro Player Stats Sync FAILED",
+                        color: 15158332, // Red
+                        description: `**Error:** \`${error.message}\``,
+                        timestamp: new Date().toISOString()
+                    }]
+                })
+            }).catch(e => console.error("Discord error fallback failed", e));
+        }
+
         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
     }
 }
