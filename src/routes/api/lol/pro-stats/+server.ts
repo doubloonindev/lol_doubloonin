@@ -24,7 +24,8 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'LCS 2026 Summer', start: '2026-07-23', end: '2026-09-18' }
     ],
     LEC: [
-        { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-8' }
+        { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-8' },
+        { name: 'LEC 2026 Summer Playoffs', start: '2026-09-8', end: '2026-10-8' }
     ],
     CBLOL: [
         { name: 'CBLOL 2026 Split 2', start: '2026-07-25', end: '2026-09-15' },
@@ -38,7 +39,8 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Worlds 2026 Main Event', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Worlds 2026 Play-In', start: '2026-10-15', end: '2026-11-20' },
-        { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }
+        { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' },
+        { name: 'Asian Games 2026', start: '2026-9-28', end: '2026-10-28' }
     ]
 };
 
