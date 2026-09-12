@@ -7,12 +7,11 @@ const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface TournamentPhase {
-    name: string; // The exact name string required by Fandom Cargo
-    start: string; // ISO Date String YYYY-MM-DD
-    end: string; // ISO Date String YYYY-MM-DD
+    name: string;
+    start: string;
+    end: string;
 }
 
-// ✨ THE SOURCE OF TRUTH: Structured schedule with exact Fandom naming conventions.
 const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     LCK: [
         { name: 'LCK 2026 Rounds 3-4', start: '2026-07-28', end: '2026-08-25' },
@@ -29,7 +28,8 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'LCS 2026 Summer', start: '2026-07-23', end: '2026-09-18' }
     ],
     LEC: [
-        { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-8' }
+        { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-8' },
+        { name: 'LEC 2026 Summer Playoffs', start: '2026-09-8', end: '2026-10-8' }
     ],
     CBLOL: [
         { name: 'CBLOL 2026 Split 2', start: '2026-07-25', end: '2026-09-15' },
@@ -43,11 +43,11 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Worlds 2026 Main Event', start: '2026-10-15', end: '2026-11-20' },
         { name: 'Worlds 2026 Play-In', start: '2026-10-15', end: '2026-11-20' },
-        { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' }
+        { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' },
+        { name: 'Asian Games 2026', start: '2026-9-28', end: '2026-10-28' }
     ]
 };
 
-// Helper function to extract currently alive tournaments based on the system date
 function getActiveTournaments(): string[] {
     const now = new Date();
     const activeList: string[] = [];
@@ -113,11 +113,13 @@ function parseChampionString(champString: string): string[] {
     return champString.split(',').map((c) => c.trim()).filter((c) => c.length > 0);
 }
 
-async function fetchTournamentMatches(tournamentName: string, authCookieString: string) {
+// ✨ UPDATED: Now returns a stats object to feed the Discord Webhook
+async function fetchTournamentMatches(tournamentName: string, authCookieString: string): Promise<{ raw: number, unique: number }> {
+    let resultStats = { raw: 0, unique: 0 };
+    
     try {
         console.log(`\n📡 Fetching ${tournamentName} matches from the last 3 days...`);
 
-        // 72-hour lookback window
         const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
         const dateString = threeDaysAgo.toISOString().replace('T', ' ').slice(0, 19);
 
@@ -164,16 +166,17 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
                     retries--;
                     continue;
                 }
-                console.error('❌ Fandom API Error:', data.error.info);
-                return;
+                throw new Error(`Fandom API Error: ${data.error.info}`);
             }
 
             const rawMatches = data.cargoquery;
 
             if (!rawMatches || rawMatches.length === 0) {
                 console.log(`No matches found for ${tournamentName} since ${dateString} UTC.`);
-                return;
+                return resultStats;
             }
+
+            resultStats.raw = rawMatches.length;
 
             const formattedMatches = rawMatches.map((item: any) => {
                 const match = item.title;
@@ -190,7 +193,6 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
                 };
             });
 
-            // Deduplicate across the unique composite key (tournament + match_time + team1)
             const uniqueMatches = Array.from(
                 new Map(
                     formattedMatches.map((match: any) => [
@@ -200,6 +202,8 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
                 ).values()
             );
 
+            resultStats.unique = uniqueMatches.length;
+
             console.log(`💾 Found ${rawMatches.length} raw matches. Filtered to ${uniqueMatches.length} unique. Pushing to Supabase...`);
 
             const { error: dbError } = await supabase
@@ -207,27 +211,27 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
                 .from('pro_matches')
                 .upsert(uniqueMatches, { onConflict: 'tournament, match_time, team1' });
 
-            if (dbError) {
-                console.error('❌ Failed to save matches:', dbError);
-            } else {
-                console.log(`✅ ${tournamentName} matches successfully updated!`);
-            }
-            return;
+            if (dbError) throw dbError;
+            
+            console.log(`✅ ${tournamentName} matches successfully updated!`);
+            return resultStats;
         }
     } catch (error) {
         console.error('Fetch attempt failed:', error);
+        throw error;
     }
+    return resultStats;
 }
 
-/* =====================================================================
-   PRODUCTION: DYNAMIC 30-MINUTE ROTATION ENGINE
-   ===================================================================== */
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
 
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // ✨ NEW: Start the execution timer
+    const startTime = performance.now();
 
     try {
         const activeTournaments = getActiveTournaments();
@@ -242,18 +246,15 @@ export async function GET({ request }: RequestEvent) {
         const targetTournament = activeTournaments[regionIndex];
 
         console.log(`🚀 Triggering interval window (Segment ID: ${totalThirtyMinSegments})...`);
-        console.log(`🎯 Active Queue Contains: [${activeTournaments.join(', ')}]`);
         console.log(`🎯 Routing engine selected: ${targetTournament} (${regionIndex + 1}/${activeTournaments.length})`);
 
         const authCookie = await authenticateFandom();
 
-        // 1. Fetch exactly the matches
-        await fetchTournamentMatches(targetTournament, authCookie);
+        // ✨ NEW: Capture the returned stats
+        const fetchStats = await fetchTournamentMatches(targetTournament, authCookie);
 
         const now = new Date();
         const nowMs = now.getTime();
-        
-        // ✨ RESTORED: The 3-day lookback for the RPC calculation
         const threeDaysAgoMs = nowMs - (3 * 24 * 60 * 60 * 1000);
 
         console.log(`📊 Recalculating live delta for: ${new Date(threeDaysAgoMs).toISOString()} to ${now.toISOString()}`);
@@ -265,20 +266,67 @@ export async function GET({ request }: RequestEvent) {
                 end_ms: nowMs
             });
 
-        if (rpcError) {
-            console.error('⚠️ RPC Failed:', rpcError);
-        } else {
-            console.log('📈 Champion market scores successfully updated!');
-        }
-
+        if (rpcError) throw rpcError;
+        console.log('📈 Champion market scores successfully updated!');
         console.log(`\n🎉 Clock segment cycle complete for: ${targetTournament}!`);
+
+        // ✨ NEW: Stop the timer
+        const endTime = performance.now();
+        const executionTimeMs = Math.round(endTime - startTime);
+
+        // ✨ NEW: Discord Success Webhook
+        if (env.DISCORD_WEBHOOK_URL) {
+            try {
+                const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915; // Green if matches, Grey if none
+                const embedTitle = fetchStats.unique > 0 ? "🏆 Pro Matches Synced & Market Updated" : "💤 No New Pro Matches Found";
+
+                await fetch(env.DISCORD_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        embeds: [{
+                            title: embedTitle,
+                            color: embedColor,
+                            fields: [
+                                { name: "Tournament", value: `${targetTournament}`, inline: false },
+                                { name: "Raw Matches Fetched", value: `${fetchStats.raw}`, inline: true },
+                                { name: "Unique Upserted", value: `${fetchStats.unique}`, inline: true },
+                                { name: "Execution Time", value: `${executionTimeMs} ms`, inline: true }
+                            ],
+                            timestamp: new Date().toISOString()
+                        }]
+                    })
+                });
+            } catch (discordError) {
+                console.error("⚠️ Failed to send Discord webhook:", discordError);
+            }
+        }
 
         return json({
             success: true,
-            message: `Interval sequence completed successfully for active tournament: ${targetTournament}.`
+            message: `Interval sequence completed successfully for active tournament: ${targetTournament}.`,
+            stats: fetchStats,
+            executionTimeMs
         });
     } catch (error: any) {
         console.error('Pipeline segment execution crashed:', error);
+        
+        // ✨ NEW: Discord Failure Webhook
+        if (env.DISCORD_WEBHOOK_URL) {
+            await fetch(env.DISCORD_WEBHOOK_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    embeds: [{
+                        title: "❌ Market Pipeline FAILED",
+                        color: 15158332, // Red
+                        description: `**Error:** \`${error.message}\``,
+                        timestamp: new Date().toISOString()
+                    }]
+                })
+            }).catch(e => console.error("Discord error fallback failed", e));
+        }
+
         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
     }
 }
