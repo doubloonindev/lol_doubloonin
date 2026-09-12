@@ -3,11 +3,11 @@ import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// You can eventually move these shared schedules to a $lib/server utility file to keep your code DRY
 interface TournamentPhase { name: string; start: string; end: string; }
-// ✨ THE SOURCE OF TRUTH: Structured schedule with exact Fandom naming conventions.
+
 const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     LCK: [
         { name: 'LCK 2026 Rounds 3-4', start: '2026-07-28', end: '2026-08-25' },
@@ -65,6 +65,8 @@ async function authenticateFandom(): Promise<string> {
     const username = env.FANDOM_USERNAME as string;
     const password = env.FANDOM_PASSWORD as string;
 
+    if (!username || !password) throw new Error('Missing Fandom credentials in .env');
+
     const tokenUrl = 'https://lol.fandom.com/api.php?action=query&meta=tokens&type=login&format=json';
     const tokenRes = await fetch(tokenUrl, { method: 'POST' });
     const tokenData = await tokenRes.json();
@@ -79,10 +81,12 @@ async function authenticateFandom(): Promise<string> {
         method: 'POST', body: loginParams, headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': sessionCookies }
     });
     
+    const loginData = await loginRes.json();
+    if (loginData.login?.result !== 'Success') throw new Error('Fandom Login Failed');
+
     return `${sessionCookies}; ${extractCookies(loginRes)}`;
 }
 
-// ✨ UPDATED: Now returns a stats object so we can use it in the Discord payload
 async function fetchParticipantsOnly(tournamentName: string, authCookieString: string): Promise<{ raw: number, unique: number }> {
     let resultStats = { raw: 0, unique: 0 };
     
@@ -93,15 +97,20 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
         const dateString = threeDaysAgo.toISOString().replace('T', ' ').slice(0, 19);
 
         const playersUrl = new URL('https://lol.fandom.com/api.php');
-        playersUrl.search = new URLSearchParams({
+        
+        // ✨ THE FIX: Joining SP to SG to safely filter by Tournament Name!
+        const params = {
             action: 'cargoquery',
             format: 'json',
-            tables: 'ScoreboardPlayers=SP',
-            fields: 'SP.Tournament, SP.DateTime_UTC, SP.Team, SP.Link, SP.Champion, SP.Role, SP.Kills, SP.Deaths, SP.Assists, SP.CS, SP.DamageToChampions, SP.PlayerWin',
-            where: `SP.Tournament LIKE '${tournamentName}%' AND SP.DateTime_UTC >= '${dateString}'`,
+            tables: 'ScoreboardPlayers=SP, ScoreboardGames=SG',
+            join_on: 'SP.GameId=SG.GameId',
+            fields: 'SG.Tournament, SP.DateTime_UTC, SP.Team, SP.Link, SP.Champion, SP.Role, SP.Kills, SP.Deaths, SP.Assists, SP.CS, SP.DamageToChampions, SP.PlayerWin',
+            where: `SG.Tournament LIKE '${tournamentName}%' AND SP.DateTime_UTC >= '${dateString}'`,
             order_by: 'SP.DateTime_UTC DESC',
             limit: '500'
-        } as any).toString();
+        };
+
+        playersUrl.search = new URLSearchParams(params as any).toString();
 
         let retries = 3;
         let delayMs = 10000;
@@ -175,12 +184,12 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
         }
     } catch (error) {
         console.error('❌ Participant sync failed:', error);
-        throw error; // Throw to the main GET handler to trigger a failed webhook
+        throw error; 
     }
     return resultStats;
 }
 
-export async function GET({ request }: RequestEvent) {
+export async function GET({ request, url }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) return json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -193,20 +202,25 @@ export async function GET({ request }: RequestEvent) {
         }
 
         const totalThirtyMinSegments = Math.floor(Date.now() / (30 * 60 * 1000));
-        const targetTournament = activeTournaments[totalThirtyMinSegments % activeTournaments.length];
+        const regionIndex = totalThirtyMinSegments % activeTournaments.length;
+        let targetTournament = activeTournaments[regionIndex];
+
+        // ✨ THE MANUAL OVERRIDE: Test this in Postman using ?tournament=LEC 2026 Summer Playoffs
+        const manualTarget = url.searchParams.get('tournament');
+        if (manualTarget) {
+            targetTournament = manualTarget;
+            console.log(`🛠️ OVERRIDE ACTIVE: Forcing participant target to ${targetTournament}`);
+        }
 
         const authCookie = await authenticateFandom();
-        
-        // Grab the stats returned from our fetcher
         const fetchStats = await fetchParticipantsOnly(targetTournament, authCookie);
 
         const endTime = performance.now();
         const executionTimeMs = Math.round(endTime - startTime);
 
-        // ✨ NEW: Discord Webhook Integration for Pro Stats
         if (env.DISCORD_WEBHOOK_URL) {
             try {
-                const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915; // Green if records found, Grey if empty
+                const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915;
                 const embedTitle = fetchStats.unique > 0 ? "👤 Pro Player Stats Synced" : "💤 No New Pro Stats Found";
 
                 await fetch(env.DISCORD_WEBHOOK_URL, {
@@ -239,7 +253,6 @@ export async function GET({ request }: RequestEvent) {
         });
 
     } catch (error: any) {
-        // ✨ NEW: Send a red alert to Discord if the CRON completely fails
         if (env.DISCORD_WEBHOOK_URL) {
             await fetch(env.DISCORD_WEBHOOK_URL, {
                 method: 'POST',
@@ -247,7 +260,7 @@ export async function GET({ request }: RequestEvent) {
                 body: JSON.stringify({
                     embeds: [{
                         title: "❌ Pro Player Stats Sync FAILED",
-                        color: 15158332, // Red
+                        color: 15158332,
                         description: `**Error:** \`${error.message}\``,
                         timestamp: new Date().toISOString()
                     }]

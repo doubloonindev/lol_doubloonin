@@ -278,7 +278,7 @@ export async function GET({ request }: RequestEvent) {
         if (env.DISCORD_WEBHOOK_URL) {
             try {
                 const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915; // Green if matches, Grey if none
-                const embedTitle = fetchStats.unique > 0 ? "🏆 Pro Matches Synced & Market Updated" : "💤 No New Pro Matches Found";
+                const embedTitle = fetchStats.unique > 0 ? "🏆 Pro Matches Synced & Market Updated2" : "💤 No New Pro Matches Found2";
 
                 await fetch(env.DISCORD_WEBHOOK_URL, {
                     method: 'POST',
