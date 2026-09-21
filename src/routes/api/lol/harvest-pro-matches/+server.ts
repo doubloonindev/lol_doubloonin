@@ -17,7 +17,7 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'LCK 2026 Rounds 3-4', start: '2026-07-28', end: '2026-08-25' },
         { name: 'LCK 2026 Season Play-In', start: '2026-08-26', end: '2026-08-28' },
         { name: 'LCK 2026 Season Playoffs', start: '2026-08-29', end: '2026-09-30' },
-        { name: 'KeSPA Cup 2026', start: '2026-07-19', end: '2026-09-30' }
+        { name: 'KeSPA Cup 2026', start: '2026-07-19', end: '2026-07-30' }
     ],
     LPL: [
         { name: 'LPL 2026 Split 3', start: '2026-07-21', end: '2026-08-15' },
@@ -40,9 +40,9 @@ const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     ],
     INTERNATIONAL: [
         { name: 'Esports World Cup 2026', start: '2026-07-14', end: '2026-08-15' },
-        { name: 'Worlds 2026', start: '2026-10-15', end: '2026-11-20' },
-        { name: 'Worlds 2026 Main Event', start: '2026-10-15', end: '2026-11-20' },
-        { name: 'Worlds 2026 Play-In', start: '2026-10-15', end: '2026-11-20' },
+        { name: 'Worlds 2026', start: '2026-10-14', end: '2026-10-23' },
+        { name: 'Worlds 2026 Main Event', start: '2026-10-22', end: '2026-11-20' },
+        { name: 'Worlds 2026 Play-In', start: '2026-10-14', end: '2026-11-23' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' },
         { name: 'Asian Games 2026', start: '2026-9-28', end: '2026-10-28' }
     ]
