@@ -1,0 +1,244 @@
+BEGIN
+    RAISE NOTICE 'DEBUG: calculate_market_prices called with start_ms: %, end_ms: %', start_ms, end_ms;
+    
+    -- ==========================================
+    -- PHASE 0: ADVANCE THE GLOBAL ODOMETER
+    -- ==========================================
+    UPDATE public.market_assets ma
+SET 
+    cumulative_yield_per_share = ma.cumulative_yield_per_share + (
+        ma.payout_rate_per_second * EXTRACT(EPOCH FROM (NOW() - ma.odometer_last_updated_at))
+    ),
+    odometer_last_updated_at = NOW()
+WHERE ma.category = 'lol_champion';
+
+    -- ==========================================
+    -- PHASE 1: LADDER DATA & PLAYER LEADERBOARDS
+    -- ==========================================
+    
+    WITH recent_matches AS (
+        SELECT DISTINCT match_id FROM lol.match_participant_stats 
+        WHERE game_start_timestamp >= start_ms AND game_start_timestamp <= end_ms
+    ),
+    ban_stats AS (
+        SELECT mb.champion_id, COUNT(*) as ban_count FROM lol.match_bans mb
+        JOIN recent_matches rm ON mb.match_id = rm.match_id GROUP BY mb.champion_id
+    ),
+    champion_aggregates AS (
+        SELECT 
+            champion_id, MAX(champion_name) as champion_name, COUNT(*) as pick_count,
+            SUM(CASE WHEN win = true THEN 1 ELSE 0 END) as win_count,
+            SUM(CASE WHEN win = false THEN 1 ELSE 0 END) as loss_count
+        FROM lol.match_participant_stats
+        WHERE game_start_timestamp >= start_ms AND game_start_timestamp <= end_ms
+        GROUP BY champion_id
+    ),
+    player_performance AS (
+        SELECT 
+            champion_id, 
+            puuid, 
+            (array_agg(riot_id ORDER BY game_start_timestamp DESC))[1] as riot_id, 
+            (array_agg(LOWER(split_part(match_id, '_', 1)) ORDER BY game_start_timestamp DESC))[1] as region, 
+            SUM((COALESCE(kills, 0) * 3) + (COALESCE(assists, 0) * 1) - (COALESCE(deaths, 0) * 1) + (CASE WHEN win = true THEN 2 ELSE 0 END)) as player_points
+        FROM lol.match_participant_stats
+        WHERE game_start_timestamp >= start_ms AND game_start_timestamp <= end_ms
+        GROUP BY champion_id, puuid
+    ),
+    top_3_players_json AS (
+        SELECT 
+            champion_id,
+            jsonb_agg(jsonb_build_object('puuid', puuid, 'name', name, 'region', region, 'points', points)) as top_players_array
+        FROM (
+            SELECT champion_id, puuid, riot_id as name, region, player_points as points, ROW_NUMBER() OVER(PARTITION BY champion_id ORDER BY player_points DESC) as rank
+            FROM player_performance WHERE player_points > 0
+        ) ranked_players
+        WHERE rank <= 20
+        GROUP BY champion_id
+    ),
+
+    -- ==========================================
+    -- PHASE 2: PRO DATA & TEAM LEADERBOARDS 
+    -- ==========================================
+
+    unnested_pro AS (
+        SELECT unnest(team1_picks) as champ_name, team1 as team_name, CASE WHEN win_team = team1 THEN 1 ELSE 0 END as is_win, CASE WHEN win_team = team1 THEN 0 ELSE 1 END as is_loss, 0 as is_ban
+        FROM lol.pro_matches WHERE inserted_at >= to_timestamp(start_ms / 1000.0)
+        UNION ALL
+        SELECT unnest(team2_picks) as champ_name, team2 as team_name, CASE WHEN win_team = team2 THEN 1 ELSE 0 END as is_win, CASE WHEN win_team = team2 THEN 0 ELSE 1 END as is_loss, 0 as is_ban
+        FROM lol.pro_matches WHERE inserted_at >= to_timestamp(start_ms / 1000.0)
+        UNION ALL
+        SELECT unnest(team1_bans) as champ_name, team1 as team_name, 0 as is_win, 0 as is_loss, 1 as is_ban
+        FROM lol.pro_matches WHERE inserted_at >= to_timestamp(start_ms / 1000.0)
+        UNION ALL
+        SELECT unnest(team2_bans) as champ_name, team2 as team_name, 0 as is_win, 0 as is_loss, 1 as is_ban
+        FROM lol.pro_matches WHERE inserted_at >= to_timestamp(start_ms / 1000.0)
+    ),
+    team_performance AS (
+        SELECT 
+            CASE 
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'wukong' THEN 'monkeyking'
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'renataglasc' THEN 'renata'
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'nunu&willump' THEN 'nunu'
+                ELSE replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') 
+            END as join_name,
+            team_name,
+            SUM(CASE WHEN is_win = 1 THEN 2 WHEN is_loss = 1 THEN -1 WHEN is_ban = 1 THEN 1 ELSE 0 END) as team_points
+        FROM unnested_pro
+        GROUP BY 1, 2
+    ),
+    top_3_teams_json AS (
+        SELECT join_name, jsonb_agg(jsonb_build_object('name', team_name, 'points', team_points)) as top_teams_array
+        FROM (SELECT join_name, team_name, team_points, ROW_NUMBER() OVER(PARTITION BY join_name ORDER BY team_points DESC) as rank FROM team_performance) ranked_teams
+        WHERE rank <= 99 GROUP BY join_name
+    ),
+    pro_stats AS (
+        SELECT
+            CASE 
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'wukong' THEN 'monkeyking'
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'renataglasc' THEN 'renata'
+                WHEN replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') = 'nunu&willump' THEN 'nunu'
+                ELSE replace(replace(replace(lower(champ_name), ' ', ''), '''', ''), '.', '') 
+            END as join_name,
+            SUM(CASE WHEN is_win = 1 OR is_loss = 1 THEN 1 ELSE 0 END) as pro_picks, SUM(is_win) as pro_wins, SUM(is_loss) as pro_losses, SUM(is_ban) as pro_bans
+        FROM unnested_pro GROUP BY 1
+    ),
+
+    -- ==========================================
+    -- PHASE 3: COMBINATION & DAILY SCORE UPDATE 
+    -- ==========================================
+
+    all_champions AS (
+        SELECT champion_id, champion_name, replace(replace(replace(lower(champion_name), ' ', ''), '''', ''), '.', '') as join_name
+        FROM lol.champion_market_scores
+    ),
+    raw_combined AS (
+        SELECT 
+            ac.champion_id,
+            ac.champion_name,
+            COALESCE(ca.pick_count, 0) as pick_count, 
+            COALESCE(bs.ban_count, 0) as ban_count,
+            COALESCE(ca.win_count, 0) as win_count, 
+            COALESCE(ca.loss_count, 0) as loss_count,
+            (COALESCE(ca.pick_count, 0) + COALESCE(bs.ban_count, 0) + (COALESCE(ca.win_count, 0) * 2) - (COALESCE(ca.loss_count, 0) * 2)) as ladder_raw_points,
+            COALESCE(ps.pro_picks, 0) as pro_pick_count, 
+            COALESCE(ps.pro_bans, 0) as pro_ban_count,
+            COALESCE(ps.pro_wins, 0) as pro_win_count, 
+            COALESCE(ps.pro_losses, 0) as pro_loss_count,
+            (COALESCE(ps.pro_picks, 0) + COALESCE(ps.pro_bans, 0) + (COALESCE(ps.pro_wins, 0) * 2) - (COALESCE(ps.pro_losses, 0) * 2)) as pro_raw_points,
+            COALESCE(t3p.top_players_array, '[]'::jsonb) as top_players,
+            COALESCE(t3t.top_teams_array, '[]'::jsonb) as top_teams
+        FROM all_champions ac
+        LEFT JOIN champion_aggregates ca ON ac.champion_id = ca.champion_id
+        LEFT JOIN ban_stats bs ON ac.champion_id = bs.champion_id
+        LEFT JOIN pro_stats ps ON ac.join_name = ps.join_name
+        LEFT JOIN top_3_players_json t3p ON ac.champion_id = t3p.champion_id
+        LEFT JOIN top_3_teams_json t3t ON ac.join_name = t3t.join_name
+    ),
+    normalized_intermediate AS (
+        SELECT *, COUNT(*) OVER() as total_champs,
+            SUM(CASE WHEN (pick_count + ban_count) = 0 THEN 1 ELSE 0 END) OVER() as ladder_unplayed_count,
+            ROW_NUMBER() OVER(PARTITION BY CASE WHEN (pick_count + ban_count) = 0 THEN 0 ELSE 1 END ORDER BY ladder_raw_points ASC, win_count ASC) as ladder_rank_among_played,
+            SUM(CASE WHEN (pro_pick_count + pro_ban_count) = 0 THEN 1 ELSE 0 END) OVER() as pro_unplayed_count,
+            ROW_NUMBER() OVER(PARTITION BY CASE WHEN (pro_pick_count + pro_ban_count) = 0 THEN 0 ELSE 1 END ORDER BY pro_raw_points ASC, pro_win_count ASC) as pro_rank_among_played
+        FROM raw_combined
+    ),
+    normalized_scores AS (
+        SELECT *,
+            CASE WHEN (pick_count + ban_count) = 0 THEN ROUND((ladder_unplayed_count + 1) / 2.0)::INTEGER ELSE (ladder_unplayed_count + ladder_rank_among_played)::INTEGER END as ladder_normalized,
+            CASE WHEN (pro_pick_count + pro_ban_count) = 0 THEN ROUND((pro_unplayed_count + 1) / 2.0)::INTEGER ELSE (pro_unplayed_count + pro_rank_among_played)::INTEGER END as pro_normalized
+        FROM normalized_intermediate
+    ),
+    final_calculations AS (
+        SELECT *, (ladder_normalized + pro_normalized) as combined_total, ROW_NUMBER() OVER(ORDER BY (ladder_normalized + pro_normalized) ASC, win_count ASC) as final_rank
+        FROM normalized_scores
+    )
+
+    INSERT INTO lol.champion_market_scores (
+        champion_id, champion_name, total_points, pick_count, ban_count, win_count, loss_count,
+        pro_pick_count, pro_ban_count, pro_win_count, pro_loss_count,
+        ladder_market_score, pro_market_score, payout, last_updated, top_players, top_teams
+    )
+    SELECT 
+        fc.champion_id, fc.champion_name, fc.combined_total, fc.pick_count, fc.ban_count, fc.win_count, fc.loss_count,
+        fc.pro_pick_count, fc.pro_ban_count, fc.pro_win_count, fc.pro_loss_count, fc.ladder_normalized, fc.pro_normalized,
+        ROUND(fc.final_rank - (fc.total_champs + 1) / 2.0)::INTEGER as payout, now() as last_updated, fc.top_players, fc.top_teams
+    FROM final_calculations fc
+    ON CONFLICT (champion_id) DO UPDATE SET 
+        champion_name = EXCLUDED.champion_name, 
+        total_points = EXCLUDED.total_points, 
+        pick_count = EXCLUDED.pick_count, 
+        ban_count = EXCLUDED.ban_count, 
+        win_count = EXCLUDED.win_count, 
+        loss_count = EXCLUDED.loss_count, 
+        pro_pick_count = EXCLUDED.pro_pick_count, 
+        pro_ban_count = EXCLUDED.pro_ban_count, 
+        pro_win_count = EXCLUDED.pro_win_count, 
+        pro_loss_count = EXCLUDED.pro_loss_count, 
+        ladder_market_score = EXCLUDED.ladder_market_score, 
+        pro_market_score = EXCLUDED.pro_market_score, 
+        payout = EXCLUDED.payout, 
+        last_updated = EXCLUDED.last_updated, 
+        top_players = EXCLUDED.top_players, 
+        top_teams = EXCLUDED.top_teams;
+
+    -- ==========================================
+    -- PHASE 3.5: MASTER PLAYER TABLE AUTO-SYNC
+    -- ==========================================
+    INSERT INTO lol.players (puuid, current_riot_id, last_updated)
+    SELECT 
+        puuid, 
+        (array_agg(riot_id ORDER BY game_start_timestamp DESC))[1] as newest_name,
+        NOW()
+    FROM lol.match_participant_stats
+    WHERE game_start_timestamp >= start_ms AND game_start_timestamp <= end_ms
+    GROUP BY puuid
+    ON CONFLICT (puuid) DO UPDATE 
+    SET 
+        current_riot_id = EXCLUDED.current_riot_id,
+        last_updated = EXCLUDED.last_updated
+    WHERE lol.players.current_riot_id IS DISTINCT FROM EXCLUDED.current_riot_id;
+
+    -- ==========================================
+    -- PHASE 4: REFRESH MATERIALIZED VIEW
+    -- ==========================================
+    -- ✨ FIX: Refresh the data FIRST
+    REFRESH MATERIALIZED VIEW CONCURRENTLY lol.champion_market_30d_aggregated;
+
+    -- ==========================================
+    -- PHASE 4.5: UPDATE STREAMING RATES 
+    -- ==========================================
+    -- ✨ FIX: Now extract the fresh data and update the rates
+    UPDATE public.market_assets ma
+    SET 
+        payout_rate_per_second = COALESCE(mat.payout, 0) / 86400.0
+    FROM lol.champion_market_30d_aggregated mat
+    WHERE ma.external_id::INTEGER = mat.champion_id
+      AND ma.category = 'lol_champion';
+
+    -- ==========================================
+    -- PHASE 5: THE HISTORICAL POLAROID 
+    -- ==========================================
+    WITH latest_payouts AS (
+        SELECT DISTINCT ON (champion_id) champion_id, payout FROM lol.champion_payout_history ORDER BY champion_id, recorded_at DESC
+    )
+    INSERT INTO lol.champion_payout_history (champion_id, payout)
+    SELECT mat.champion_id, mat.payout FROM lol.champion_market_30d_aggregated mat
+    LEFT JOIN latest_payouts lp ON mat.champion_id = lp.champion_id
+    WHERE lp.payout IS NULL OR lp.payout != mat.payout;
+
+    -- ==========================================
+    -- PHASE 6: AUTO-SEED NEW CHAMPIONS
+    -- ==========================================
+    INSERT INTO public.market_assets (
+        category, 
+        external_id, 
+        name
+    )
+    SELECT 
+        'lol_champion' AS category, 
+        champion_id::text AS external_id, 
+        champion_name AS name
+    FROM lol.champion_market_30d_aggregated
+    ON CONFLICT (category, external_id) DO NOTHING;
+
+END;
