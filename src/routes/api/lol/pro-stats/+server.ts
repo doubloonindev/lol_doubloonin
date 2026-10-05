@@ -2,6 +2,7 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { getActiveTournaments } from '../tournaments';
+import { authenticateFandom } from '../api-utils';
 
 const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 
@@ -9,41 +10,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function extractCookies(response: Response): string {
     return response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-}
-
-async function authenticateFandom(): Promise<string> {
-    const username = env.FANDOM_USERNAME as string;
-    const password = env.FANDOM_PASSWORD as string;
-
-    if (!username || !password) throw new Error('Missing Fandom credentials in .env');
-
-    const tokenUrl = 'https://lol.fandom.com/api.php?action=query&meta=tokens&type=login&format=json';
-    const tokenRes = await fetch(tokenUrl, { method: 'POST' });
-    const tokenData = await tokenRes.json();
-    const loginToken = tokenData.query.tokens.logintoken;
-    let sessionCookies = extractCookies(tokenRes);
-
-    const loginParams = new URLSearchParams({
-        action: 'login',
-        lgname: username,
-        lgpassword: password,
-        lgtoken: loginToken,
-        format: 'json'
-    });
-
-    const loginRes = await fetch('https://lol.fandom.com/api.php', {
-        method: 'POST',
-        body: loginParams,
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cookie': sessionCookies
-        }
-    });
-
-    const loginData = await loginRes.json();
-    if (loginData.login?.result !== 'Success') throw new Error('Fandom Login Failed');
-
-    return `${sessionCookies};${extractCookies(loginRes)}`;
 }
 
 async function fetchParticipantsOnly(tournamentName: string, authCookieString: string): Promise<{ raw: number; unique: number }> {
