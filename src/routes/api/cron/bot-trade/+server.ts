@@ -86,9 +86,7 @@ export async function GET({ request }: RequestEvent) {
         
         console.log(`🎯 Target Locked: ${bestAsset.name} at ${bestAsset.current_price} (Ratio:${bestRatio.toFixed(4)})`);
 
-        // 4. Calculate Shares & Execute
-        const maxAffordableShares = Math.floor(availableFunds / (bestAsset.current_price || 1));
-        const sharesToBuy = Math.max(1, Math.floor(maxAffordableShares * (Math.random() * 0.4 + 0.1)));
+        const sharesToBuy = 1;
 
         console.log(`🛒 Attempting to buy ${sharesToBuy} shares of${bestAsset.name}...`);
 
