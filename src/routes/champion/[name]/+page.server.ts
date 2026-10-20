@@ -122,6 +122,41 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         if (holding) userShares = holding.shares;
     }
 
+// ==========================================
+    // 5. FETCH MATCHES FOR TOP TEAMS
+    // ==========================================
+    let topTeams = (champAgg.top_teams || []).slice(0, 3);
+    const teamNames = topTeams.map((t: any) => t.name);
+
+if (teamNames.length > 0) {
+        const { data: teamMatches, error: matchError } = await supabase
+            .schema('lol')
+            .rpc('get_team_matches_for_champion', {
+                p_champion_name: champAgg.champion_name,
+                p_team_names: teamNames
+            });
+
+        if (matchError) console.error("❌ Error fetching pro matches:", matchError);
+
+        topTeams = topTeams.map((team: any) => {
+            return {
+                ...team,
+                matches: (teamMatches || [])
+                    .filter((m: any) => m.team_name === team.name)
+                    .map((m: any) => ({
+                        player: m.player_name,
+                        opponent: m.opponent,
+                        result: m.result,
+                        action: m.action, // NEW
+                        points: m.points, // NEW
+                        tournament: m.tournament,
+                        date: m.match_date,
+                        kda: m.kda
+                    }))
+            };
+        });
+    }
+
     return {
         champion: {
             // ✨ FIX 3: Pass the true UUID to the frontend so it gets correctly submitted!
@@ -139,9 +174,8 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             losses: champRaw?.loss_count || 0,
             price: marketAsset.current_price || 1000,
             
-            // ✨ NEW: Slice the arrays right here so the client only downloads the top 3!
             topPlayers: (champAgg.top_players || []).slice(0, 3),
-            topTeams: (champAgg.top_teams || []).slice(0, 3)
+            topTeams: topTeams // ✨ Pass the enriched team array to the UI
         },
         
         priceHistory: historyData || [],

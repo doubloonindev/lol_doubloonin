@@ -6,10 +6,7 @@
     import ChampionStats from "$lib/features/champions/details/ChampionStats.svelte";
     import TopContributors from "$lib/features/champions/details/TopContributors.svelte";
     import GuestUpgradeModal from "$lib/features/auth/GuestUpgradeModal.svelte";
-    
-    import PriceChart from "$lib/features/champions/details/PriceChart.svelte";
-    import PayoutChart from "$lib/features/champions/details/PayoutChart.svelte";
-    import MarketChart from "$lib/features/champions/details/MarketChart.svelte";
+    import OneChart from "$lib/features/champions/details/OneChart.svelte";
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -38,25 +35,14 @@
     <ChampionHeader {champ} />
     <!-- <ChampionStats {champ} /> -->
 
-   <div class="charts-container">
+    <div class="charts-container">
         <div class="chart-block">
-            <MarketChart 
-                title="Price History"
-                data={data.priceHistory} 
-                dataKey="price"
-                color="#d4af37"
-                label="Price (DBL)"
-                emptyMessage="No price history available."
-            />
-        </div>
-        <div class="chart-block">
-            <MarketChart 
-                title="Payout History"
-                data={data.payoutHistory} 
-                dataKey="payout"
-                color="#9ca3af"
-                label="Payout Yield"
-                emptyMessage="No payout history available."
+            <OneChart 
+                title="Market History"
+                priceData={data.priceHistory} 
+                payoutData={data.payoutHistory}
+                priceColor="#d4af37"
+                payoutColor="#9ca3af"
             />
         </div>
     </div>
@@ -137,32 +123,16 @@
         color: #fce68a;
     }
 
-    /* ✨ Chart Grid CSS */
-    .charts-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 24px;
-        margin: 40px 0;
-    }
-
-    /* On larger screens, snap to 50/50 split */
-    @media (min-width: 800px) {
-        .charts-grid {
-            grid-template-columns: 1fr 1fr;
-        }
-    }
-
-    /* ✨ Chart Layout CSS (Stacked) */
+    /* ✨ Chart Layout CSS */
     .charts-container {
         display: flex;
         flex-direction: column;
-        gap: 40px; /* Increased gap to visually separate the two large charts */
         margin: 40px 0;
     }
 
     .chart-block {
         display: flex;
         flex-direction: column;
-        width: 100%; /* Ensure it spans the full container */
+        width: 100%; 
     }
 </style>
