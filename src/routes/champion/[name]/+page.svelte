@@ -47,9 +47,7 @@
         </div>
     </div>
 
-    <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
-
-    <TradeTerminal
+        <TradeTerminal
         championId={champ.id}
         bind:price={champ.price}
         bind:userBalance
@@ -57,6 +55,9 @@
         {isLoggedIn}
         {form}
     />
+
+    <TopContributors players={champ.topPlayers} teams={champ.topTeams} />
+
 </div>
 
 <style>
