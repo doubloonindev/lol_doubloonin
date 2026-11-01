@@ -7,12 +7,13 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
     });
 
     // Fetch aggregated scores, live prices, and all three mover timeframes in parallel
-    const [aggRes, priceRes, movers1dRes, movers7dRes, movers30dRes] = await Promise.all([
+    const [aggRes, priceRes, movers1dRes, movers7dRes, movers30dRes, queueLogRes] = await Promise.all([
         supabase.schema('lol').from('champion_market_30d_aggregated').select('champion_id, champion_name, champion_alias, payout, sma_30d_pro, sma_30d_ladder'),
         supabase.schema('public').from('market_assets').select('external_id, current_price').eq('category', 'lol_champion'),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 24 }),
-        supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 168 }), // 7 Days
-        supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 720 })  // 30 Days
+        supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 168 }),
+        supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 720 }),
+        supabase.schema('lol').from('match_queue_logs').select('*').order('created_at', { ascending: false }).limit(1).single()
     ]);
 
     if (aggRes.error || !aggRes.data) {
@@ -77,6 +78,7 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         marketChamps,
         movers1D: processMovers(movers1dRes.data || []),
         movers7D: processMovers(movers7dRes.data || []),
-        movers30D: processMovers(movers30dRes.data || [])
+        movers30D: processMovers(movers30dRes.data || []),
+        initialQueueLog: queueLogRes.data || null // ✨ NEW: Pass log to frontend
     };
 };

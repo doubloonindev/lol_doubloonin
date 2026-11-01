@@ -3,6 +3,7 @@
     import MarketArch from "$lib/features/champions/home/MarketArch.svelte";
     import SearchBar from "$lib/features/champions/home/SearchBar.svelte";
     import MarketMovers from "$lib/features/champions/home/MarketMovers.svelte";
+    import LiveMatchFeed from "$lib/features/champions/home/LiveMatchFeed.svelte"; // ✨ ADDED IMPORT
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
@@ -23,6 +24,9 @@
 <div class="market-dashboard">
     <div class="dashboard-core">
         <h1>Captain's Ledger</h1>
+
+        <!-- ✨ ADDED LIVE FEED COMPONENT -->
+        <LiveMatchFeed initialLog={data.initialQueueLog} />
 
         {#if !searchQuery}
             <!-- ✨ UPDATED: Pass data.marketChamps directly -->

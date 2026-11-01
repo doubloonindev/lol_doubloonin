@@ -173,24 +173,36 @@ export async function GET({ request }: RequestEvent) {
 
         console.log(`⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`);
 
-        // 🌟 NEW: Calculate exact remaining counts per region for the Discord notification
+        // 🌟 NEW: Calculate exact remaining counts per region for the Database Log AND Discord
+        const processedByRegion: Record<string, number> = { americas: 0, europe: 0, asia: 0 };
+
+        unprocessedMatches.forEach(match => {
+            if (successfullyProcessedMatchIds.includes(match.match_id)) {
+                processedByRegion[match.region] = (processedByRegion[match.region] || 0) + 1;
+            }
+        });
+
+        const remainAmericas = Math.max(0, regionCounts.americas - processedByRegion.americas);
+        const remainEurope = Math.max(0, regionCounts.europe - processedByRegion.europe);
+        const remainAsia = Math.max(0, regionCounts.asia - processedByRegion.asia);
+        const remainTotal = remainAmericas + remainEurope + remainAsia;
+
+        // ✨ FIXED: Save processing log to Supabase independently of Discord
+        const { error: logError } = await supabase.schema('lol').from('match_queue_logs').insert({
+            matches_processed: successfullyProcessedMatchIds.length,
+            execution_time_ms: executionTimeMs,
+            total_remaining: remainTotal,
+            americas_queue: remainAmericas,
+            europe_queue: remainEurope,
+            asia_queue: remainAsia
+        });
+
+        if (logError) {
+            console.error("⚠️ Failed to insert match_queue_log:", logError.message);
+        }
+
         if (env.DISCORD_WEBHOOK_URL) {
             try {
-                const processedByRegion: Record<string, number> = { americas: 0, europe: 0, asia: 0 };
-
-                // Tally up which regions the successfully processed matches belonged to
-                unprocessedMatches.forEach(match => {
-                    if (successfullyProcessedMatchIds.includes(match.match_id)) {
-                        processedByRegion[match.region] = (processedByRegion[match.region] || 0) + 1;
-                    }
-                });
-
-                // Subtract processed amounts from initial counts to get the true remaining queue
-                const remainAmericas = Math.max(0, regionCounts.americas - processedByRegion.americas);
-                const remainEurope = Math.max(0, regionCounts.europe - processedByRegion.europe);
-                const remainAsia = Math.max(0, regionCounts.asia - processedByRegion.asia);
-                const remainTotal = remainAmericas + remainEurope + remainAsia;
-
                 await fetch(env.DISCORD_WEBHOOK_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
