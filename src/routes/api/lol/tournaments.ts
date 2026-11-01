@@ -37,7 +37,7 @@ export const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'Esports World Cup 2026', start: '2026-07-14', end: '2026-08-15' },
         { name: 'Worlds 2026', start: '2026-10-14', end: '2026-10-23' },
         { name: 'Worlds 2026 Main Event', start: '2026-10-22', end: '2026-11-20' },
-        { name: 'Worlds 2026 Play-In', start: '2026-10-14', end: '2026-11-23' },
+        { name: 'Worlds 2026 Play-In', start: '2026-10-14', end: '2026-11-01' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' },
         { name: 'Asian Games 2026', start: '2026-09-28', end: '2026-10-28' },
         { name: 'Demacia Cup Global Invitational 2026', start: '2026-09-28', end: '2026-10-28' }

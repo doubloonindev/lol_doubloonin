@@ -1,10 +1,9 @@
 <!-- src/lib/features/champions/home/LiveMatchFeed.svelte -->
 <script lang="ts">
-    import { supabase } from "$lib/supabaseClient"; // Adjust to match your client path
+    import { supabase } from "$lib/supabaseClient"; 
 
     let { initialLog } = $props();
 
-    // Hydrate state with the server-side load data, or default to 0
     let feed = $state({
         processed: initialLog?.matches_processed || 0,
         executionTime: initialLog?.execution_time_ms || 0,
@@ -17,8 +16,22 @@
         lastUpdated: initialLog?.created_at ? new Date(initialLog.created_at) : new Date()
     });
 
+    // ✨ NEW: Sync state if SvelteKit HMR updates the prop after mounting
     $effect(() => {
-        // Listen for new CRON job logs being inserted
+        if (initialLog) {
+            feed.processed = initialLog.matches_processed;
+            feed.executionTime = initialLog.execution_time_ms;
+            feed.totalRemaining = initialLog.total_remaining;
+            feed.queues = {
+                americas: initialLog.americas_queue,
+                europe: initialLog.europe_queue,
+                asia: initialLog.asia_queue
+            };
+            feed.lastUpdated = new Date(initialLog.created_at);
+        }
+    });
+
+    $effect(() => {
         const channel = supabase
             .channel('public:match_queue_logs')
             .on(
