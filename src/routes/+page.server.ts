@@ -4,23 +4,27 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } }) => {
     setHeaders({ 'cache-control': 'public, max-age=60' });
 
-    const [aggRes, priceRes, movers1dRes, movers7dRes, movers30dRes, queueLogRes] = await Promise.all([
+    // ✨ CHANGED: Fetch from lol.matches instead of queue logs
+    const [aggRes, priceRes, movers1dRes, movers7dRes, movers30dRes, recentMatchesRes] = await Promise.all([
         supabase.schema('lol').from('champion_market_30d_aggregated').select('champion_id, champion_name, champion_alias, payout, sma_30d_pro, sma_30d_ladder'),
         supabase.schema('public').from('market_assets').select('external_id, current_price').eq('category', 'lol_champion'),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 24 }),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 168 }),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 720 }),
-        // ✨ FIXED: Removed .single() to prevent 406 errors, just use limit(1)
-        supabase.schema('lol').from('match_queue_logs').select('*').order('created_at', { ascending: false }).limit(1)
+        supabase.schema('lol').from('matches')
+            .select('match_id, region, added_time')
+            .eq('processed', true)
+            .order('added_time', { ascending: false })
+            .limit(5)
     ]);
 
-    // ✨ NEW: Log any hidden errors from the new table
-    if (queueLogRes.error) {
-        console.error("❌ Error fetching queue logs:", queueLogRes.error.message);
+    // ✨ NEW: Catch and log any hidden Supabase errors for the matches query
+    if (recentMatchesRes.error) {
+        console.error("❌ Error fetching recent matches:", recentMatchesRes.error.message);
     }
 
     if (aggRes.error || !aggRes.data) {
-        return { marketChamps: [], movers1D: { topGainers: [], biggestLosers: [] }, movers7D: { topGainers: [], biggestLosers: [] }, movers30D: { topGainers: [], biggestLosers: [] }, initialQueueLog: null };
+        return { marketChamps: [], movers1D: { topGainers: [], biggestLosers: [] }, movers7D: { topGainers: [], biggestLosers: [] }, movers30D: { topGainers: [], biggestLosers: [] }, initialMatches: [] };
     }
 
     const data = aggRes.data;
@@ -72,7 +76,6 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         movers1D: processMovers(movers1dRes.data || []),
         movers7D: processMovers(movers7dRes.data || []),
         movers30D: processMovers(movers30dRes.data || []),
-        // ✨ FIXED: Safely grab the first item from the array
-        initialQueueLog: queueLogRes.data?.[0] || null 
+        initialMatches: recentMatchesRes.data || [] // ✨ NEW: Pass recent matches to frontend
     };
 };

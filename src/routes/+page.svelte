@@ -25,8 +25,7 @@
     <div class="dashboard-core">
         <h1>Captain's Ledger</h1>
 
-        <!-- ✨ ADDED LIVE FEED COMPONENT -->
-        <LiveMatchFeed initialLog={data.initialQueueLog} />
+        <LiveMatchFeed initialMatches={data.initialMatches} />
 
         {#if !searchQuery}
             <!-- ✨ UPDATED: Pass data.marketChamps directly -->
