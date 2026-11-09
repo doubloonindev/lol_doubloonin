@@ -72,22 +72,30 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     // ==========================================
     // 4. FETCH HISTORICAL CHARTS
     // ==========================================
-    const { data: historyData, error: historyError } = await supabase
+    const { data: rawHistoryData, error: historyError } = await supabase
         .schema('public')
         .from('price_history')
         .select('recorded_at, price')
         .eq('asset_id', champAgg.champion_id.toString())
-        .order('recorded_at', { ascending: true });
+        // ✨ FIX: Fetch newest first to bypass the 1000 row limit cutoff
+        .order('recorded_at', { ascending: false })
+        .limit(1000);
 
-    const { data: payoutHistoryData, error: payoutHistoryError } = await supabase
+    const { data: rawPayoutHistoryData, error: payoutHistoryError } = await supabase
         .schema('lol')
         .from('champion_payout_history')
         .select('recorded_at, payout')
         .eq('champion_id', champAgg.champion_id)
-        .order('recorded_at', { ascending: true });
+        // ✨ FIX: Fetch newest first
+        .order('recorded_at', { ascending: false })
+        .limit(1000);
 
     if (historyError) console.error("❌ Price History Error:", historyError);
     if (payoutHistoryError) console.error("❌ Payout History Error:", payoutHistoryError);
+
+    // ✨ FIX: Reverse the arrays back to chronological order for the chart
+    const historyData = (rawHistoryData || []).reverse();
+    const payoutHistoryData = (rawPayoutHistoryData || []).reverse();
 
     const getRiotImageUrl = (name: string, type: 'splash' | 'icon' = 'icon') => {
         const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');

@@ -28,7 +28,7 @@ export const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     ],
     CBLOL: [
         { name: 'CBLOL 2026 Split 2', start: '2026-07-25', end: '2026-09-15' },
-        { name: 'CBLOL 2026 Split 2 Playoffs', start: '2026-09-04', end: '2026-11-15' }
+        { name: 'CBLOL 2026 Split 2 Playoffs', start: '2026-09-04', end: '2026-11-01' }
     ],
     LCP: [
         { name: 'LCP 2026 Split 3', start: '2026-07-24', end: '2026-09-15' }
