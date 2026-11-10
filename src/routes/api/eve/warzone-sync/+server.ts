@@ -20,7 +20,6 @@ const FACTIONS = {
 };
 
 export async function GET({ request }: RequestEvent) {
-    // 1. Verify Authorization (Assuming you are using Vercel Cron or similar)
     // const authHeader = request.headers.get('Authorization');
     // if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
     //     return json({ error: 'Unauthorized' }, { status: 401 });
@@ -30,7 +29,6 @@ export async function GET({ request }: RequestEvent) {
         const startTime = performance.now();
         console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
 
-        // 2. Fetch data from both endpoints concurrently
         const [statusRes, insurgencyRes] = await Promise.all([
             fetch('https://www.eveonline.com/api/warzone/status'),
             fetch('https://www.eveonline.com/api/warzone/insurgency')
@@ -43,7 +41,7 @@ export async function GET({ request }: RequestEvent) {
         const statusData = await statusRes.json();
         const insurgencyData = await insurgencyRes.json();
 
-        // 3. Tally Factional Warfare Solar System Ownership
+        // 1. Tally Factional Warfare Solar System Ownership
         let amarrCount = 0, minmatarCount = 0, caldariCount = 0, gallenteCount = 0;
 
         for (const sys of statusData) {
@@ -53,20 +51,28 @@ export async function GET({ request }: RequestEvent) {
             else if (sys.ownerFaction === FACTIONS.GALLENTE) gallenteCount++;
         }
 
-        // 4. Parse Pirate Insurgency States & Thresholds
+        // 2. Parse Pirate Insurgency States & Escrows
         const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
+        
+        const campaignsToUpsert: any[] = [];
 
         for (const campaign of insurgencyData) {
             let currentCorrScore = 0;
             let currentSuppScore = 0;
+            const victimBreakdown: Record<string, number> = {};
 
-            // ✨ FIX: Only increment if the system has reached max percentage AND state
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
                     if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
                         currentCorrScore++;
+                        
+                        // Tally the owner faction for the escrow breakdown
+                        const owner = sys.solarSystem?.ownerFactionId;
+                        if (owner) {
+                            victimBreakdown[owner] = (victimBreakdown[owner] || 0) + 1;
+                        }
                     }
                     if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
                         currentSuppScore++;
@@ -87,10 +93,20 @@ export async function GET({ request }: RequestEvent) {
             } else if (campaign.pirateFactionId === FACTIONS.GURISTAS) {
                 guristas = parsedData;
             }
+
+            // Prep the escrow row (omitting accumulated_isk preserves existing DB value on update)
+            campaignsToUpsert.push({
+                campaign_id: campaign.campaignId,
+                pirate_faction_id: campaign.pirateFactionId,
+                status: campaign.state === 'ACTIVE' ? 'ACTIVE' : 'COMPLETED',
+                created_at: campaign.startDateTime,
+                updated_at: new Date().toISOString(),
+                victim_breakdown: victimBreakdown
+            });
         }
 
-        // 5. Insert the aggregated payload into the database
-        const { data, error: dbError } = await supabase
+        // 3. Insert into faction_stats
+        const { error: statsError } = await supabase
             .schema('eve')
             .from('faction_stats')
             .insert({
@@ -110,30 +126,29 @@ export async function GET({ request }: RequestEvent) {
                 guristas_suppression: guristas.suppScore,
                 guristas_suppression_threshold: guristas.suppThresh,
                 guristas_state: guristas.state
-            })
-            .select();
+            });
 
-        if (dbError) throw dbError;
+        if (statsError) throw statsError;
+
+        // 4. Upsert into campaign_escrows
+        if (campaignsToUpsert.length > 0) {
+            const { error: escrowError } = await supabase
+                .schema('eve')
+                .from('campaign_escrows')
+                .upsert(campaignsToUpsert, { onConflict: 'campaign_id' });
+
+            if (escrowError) throw escrowError;
+        }
 
         const executionTimeMs = Math.round(performance.now() - startTime);
-        console.log(`✅ Successfully synced EVE Faction Stats in ${executionTimeMs}ms`);
-
-        // Note: We don't need to trigger the Discord Webhook manually here. 
-        // The PostgreSQL trigger you created will automatically fire the HTTP POST to Discord on successful insert.
+        console.log(`✅ Successfully synced EVE Faction Stats and Escrows in ${executionTimeMs}ms`);
 
         return json({
             success: true,
             executionTimeMs,
-            systems: {
-                amarr: amarrCount,
-                minmatar: minmatarCount,
-                caldari: caldariCount,
-                gallente: gallenteCount
-            },
-            insurgencies: {
-                angel: angel.state,
-                guristas: guristas.state
-            }
+            systems: { amarr: amarrCount, minmatar: minmatarCount, caldari: caldariCount, gallente: gallenteCount },
+            insurgencies: { angel: angel.state, guristas: guristas.state },
+            upsertedCampaigns: campaignsToUpsert.length
         });
 
     } catch (error: any) {
