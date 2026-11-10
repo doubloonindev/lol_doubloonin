@@ -62,11 +62,15 @@ export async function GET({ request }: RequestEvent) {
             let currentCorrScore = 0;
             let currentSuppScore = 0;
 
-            // Sum up the active corruption/suppression stages across all involved systems
+            // ✨ FIX: Only increment if the system has reached max percentage AND state
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
-                    currentCorrScore += sys.corruptionState || 0;
-                    currentSuppScore += sys.suppressionState || 0;
+                    if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
+                        currentCorrScore++;
+                    }
+                    if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
+                        currentSuppScore++;
+                    }
                 }
             }
 
