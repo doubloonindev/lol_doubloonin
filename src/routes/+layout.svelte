@@ -1,11 +1,9 @@
 <script lang="ts">
     import { invalidate } from "$app/navigation";
+    import { page } from "$app/stores";
     import { onMount, type Snippet } from "svelte";
     import type { LayoutData } from "./$types";
     
-    // ✨ IMPORT THE GLOBAL STATE
-    import { uiState } from "$lib/state/ui.svelte";
-
     let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
     let { supabase, session, wallet, dailyIncome } = $derived(data);
@@ -24,31 +22,32 @@
 </script>
 
 <div class="app-container">
-    <!-- ✨ The header is now always visible -->
     <header class="top-navbar">
-        <div class="logo-section">
-            <span class="logo-icon">🌕</span>
-            <span class="logo-text">doubloon.in</span>
+        <div class="nav-left">
+            <a href="/" class="logo-section">
+                <span class="logo-icon">🌕</span>
+                <span class="logo-text">doubloon.in</span>
+            </a>
+
+            <!-- ✨ New Game Navigation Switcher -->
+            <nav class="game-switcher desktop-only">
+                <a 
+                    href="/lol" 
+                    class="nav-tab" 
+                    class:active={$page.url.pathname.startsWith('/lol')}
+                >
+                    LoL Market
+                </a>
+                <a 
+                    href="/eve" 
+                    class="nav-tab" 
+                    class:active={$page.url.pathname.startsWith('/eve')}
+                >
+                    EVE Warzone
+                </a>
+            </nav>
         </div>
 
-        <div class="mode-toggle">
-            <button 
-                class="toggle-btn" 
-                class:active={uiState.displayMode === 'payout'}
-                onclick={() => uiState.displayMode = 'payout'}
-            >
-                💰 Payout
-            </button>
-            <button 
-                class="toggle-btn" 
-                class:active={uiState.displayMode === 'price'}
-                onclick={() => uiState.displayMode = 'price'}
-            >
-                📈 Price
-            </button>
-        </div>
-
-        <!-- ✨ Move the conditional check here, so only the private data hides on logout -->
         {#if session && wallet}
             <div class="stats-grid">
                 <div class="stat-card desktop-only">
@@ -77,6 +76,10 @@
                 {:else}
                     <a href="/me" class="badge user-badge">Trader</a>
                 {/if}
+            </div>
+        {:else}
+            <div class="profile-section">
+                <a href="/login" class="badge login-badge">Login</a>
             </div>
         {/if}
     </header>
@@ -113,46 +116,51 @@
         z-index: 100;
     }
 
+    .nav-left {
+        display: flex;
+        align-items: center;
+        gap: 2rem;
+    }
+
     .logo-section {
         display: flex;
         align-items: center;
         gap: 0.5rem;
         font-weight: 700;
         font-size: 1.15rem;
+        text-decoration: none;
+        color: inherit;
     }
 
-    /* ✨ NEW: Toggle CSS */
-    .mode-toggle {
+    /* ✨ Game Switcher Styles */
+    .game-switcher {
         display: flex;
-        background: rgba(10, 10, 15, 0.8);
-        border-radius: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        gap: 0.5rem;
+        background: rgba(10, 10, 15, 0.6);
         padding: 4px;
-        gap: 4px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.05);
     }
 
-    .toggle-btn {
-        background: transparent;
-        border: none;
+    .nav-tab {
+        text-decoration: none;
         color: #8b949e;
         font-size: 0.85rem;
         font-weight: 600;
         padding: 6px 14px;
-        border-radius: 16px;
-        cursor: pointer;
+        border-radius: 6px;
         transition: all 0.2s ease;
-        font-family: inherit;
     }
 
-    .toggle-btn:hover {
+    .nav-tab:hover {
         color: #c9d1d9;
+        background: rgba(255, 255, 255, 0.05);
     }
 
-    .toggle-btn.active {
-        background: rgba(212, 175, 55, 0.15);
+    .nav-tab.active {
         color: #d4af37;
-        border: 1px solid rgba(212, 175, 55, 0.3);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        background: rgba(212, 175, 55, 0.1);
+        border: 1px solid rgba(212, 175, 55, 0.2);
     }
 
     .stats-grid {
@@ -193,10 +201,11 @@
 
     .badge {
         font-size: 0.75rem;
-        padding: 0.25rem 0.6rem;
+        padding: 0.35rem 0.75rem;
         border-radius: 12px;
         font-weight: 500;
         text-decoration: none;
+        cursor: pointer;
     }
 
     .guest-badge {
@@ -211,6 +220,21 @@
         border: 1px solid rgba(57, 211, 83, 0.3);
     }
 
+    .login-badge {
+        background: rgba(212, 175, 55, 0.15);
+        color: #d4af37;
+        border: 1px solid rgba(212, 175, 55, 0.3);
+        transition: background 0.2s ease, transform 0.1s ease;
+    }
+
+    .login-badge:hover {
+        background: rgba(212, 175, 55, 0.25);
+    }
+    
+    .login-badge:active {
+        transform: scale(0.98);
+    }
+
     .main-content {
         flex: 1;
         padding: 1.5rem;
@@ -218,5 +242,6 @@
 
     @media (max-width: 900px) {
         .desktop-only { display: none; }
+        .nav-left { gap: 1rem; }
     }
 </style>

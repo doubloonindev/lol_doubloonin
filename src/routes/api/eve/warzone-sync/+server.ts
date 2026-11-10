@@ -98,7 +98,7 @@ export async function GET({ request }: RequestEvent) {
             campaignsToUpsert.push({
                 campaign_id: campaign.campaignId,
                 pirate_faction_id: campaign.pirateFactionId,
-                status: campaign.state === 'ACTIVE' ? 'ACTIVE' : 'COMPLETED',
+                status: campaign.state,
                 created_at: campaign.startDateTime,
                 updated_at: new Date().toISOString(),
                 victim_breakdown: victimBreakdown
