@@ -29,22 +29,20 @@ export async function GET({ request }: RequestEvent) {
         const startTime = performance.now();
         console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
 
-        // Fetching existing stats data + the new ESI data needed for the 3D map
-        const [statusRes, insurgencyRes, esiFwRes, esiInsurgenciesRes] = await Promise.all([
+       // Fetching existing stats data + the new ESI data needed for the 3D map
+        const [statusRes, insurgencyRes, esiFwRes] = await Promise.all([
             fetch('https://www.eveonline.com/api/warzone/status'),
             fetch('https://www.eveonline.com/api/warzone/insurgency'),
-            fetch('https://esi.evetech.net/latest/fw/systems/'),
-            fetch('https://esi.evetech.net/latest/fw/insurgencies/')
+            fetch('https://esi.evetech.net/latest/fw/systems/')
         ]);
 
-        if (!statusRes.ok || !insurgencyRes.ok || !esiFwRes.ok || !esiInsurgenciesRes.ok) {
-            throw new Error(`API fetch failed. Status: ${statusRes.status} / ESI: ${esiFwRes.status}`);
+        if (!statusRes.ok || !insurgencyRes.ok || !esiFwRes.ok) {
+            throw new Error(`API fetch failed. Status: ${statusRes.status} | Insurgency: ${insurgencyRes.status} | ESI FW: ${esiFwRes.status}`);
         }
 
         const statusData = await statusRes.json();
         const insurgencyData = await insurgencyRes.json();
         const fwSystems = await esiFwRes.json();
-        const activeInsurgencies = await esiInsurgenciesRes.json();
 
         // ---------------------------------------------------------
         // 1. Tally Factional Warfare Solar System Ownership
@@ -153,43 +151,61 @@ export async function GET({ request }: RequestEvent) {
             if (escrowError) throw escrowError;
         }
 
-        // ---------------------------------------------------------
+       // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
         // ---------------------------------------------------------
-        // Fetch the details for each active insurgency to get the specific system states
-        const insurgencyDetails = await Promise.all(
-            activeInsurgencies.map(async (id: number) => {
-                const res = await fetch(`https://esi.evetech.net/latest/fw/insurgencies/${id}/`);
-                return res.ok ? await res.json() : null;
-            })
-        );
+        
+        // Fetch existing systems from the DB to preserve their NOT NULL name and x,y,z coordinates
+        const { data: existingSystems, error: fetchError } = await supabase
+            .schema('eve')
+            .from('warzone_systems')
+            .select('system_id, name, x, y, z');
+            
+        if (fetchError) throw fetchError;
+
+        const existingSystemsMap = new Map();
+        existingSystems?.forEach(sys => existingSystemsMap.set(sys.system_id, sys));
 
         const systemStates = new Map();
 
-        insurgencyDetails.filter(Boolean).forEach(insurgency => {
-            insurgency.components.forEach((component: any) => {
-                const existing = systemStates.get(component.solar_system_id) || { corruption: 0, suppression: 0 };
-                if (component.status === 'active') {
-                    systemStates.set(component.solar_system_id, {
-                        corruption: component.corruption_level || existing.corruption,
-                        suppression: component.suppression_level || existing.suppression
-                    });
+        // Build the system states directly from the eveonline.com API we already fetched
+        for (const campaign of insurgencyData) {
+            if (campaign.insurgencies) {
+                for (const sys of campaign.insurgencies) {
+                    const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
+                    
+                    if (sysId) {
+                        systemStates.set(sysId, {
+                            // Use ?? so that a literal 0 is preserved
+                            corruption: sys.corruptionState ?? 0,
+                            suppression: sys.suppressionState ?? 0
+                        });
+                    }
                 }
-            });
-        });
+            }
+        }
 
-        // Prep the bulk update array using the static map coordinates we initialized earlier
+        // Prep the bulk update array, merging live states with the static DB coordinates
         const mapUpdates = fwSystems.map((sys: any) => {
-            const states = systemStates.get(sys.solar_system_id) || { corruption: 0, suppression: 0 };
+            // Default to -1 (peaceful/inactive) if the system is not in the live insurgency dictionary
+            const states = systemStates.get(sys.solar_system_id) || { corruption: -1, suppression: -1 };
+            const staticNode = existingSystemsMap.get(sys.solar_system_id);
+            
+            if (!staticNode) return null;
+
             return {
                 system_id: sys.solar_system_id,
+                name: staticNode.name,
+                x: staticNode.x,       
+                y: staticNode.y,       
+                z: staticNode.z,       
                 owner_faction_id: sys.owner_faction_id,
                 occupier_faction_id: sys.occupier_faction_id,
                 corruption_state: states.corruption,
                 suppression_state: states.suppression,
                 updated_at: new Date().toISOString()
             };
-        });
+        }).filter(Boolean);
 
         // Update the warzone_systems table
         if (mapUpdates.length > 0) {
@@ -198,7 +214,7 @@ export async function GET({ request }: RequestEvent) {
                 .from('warzone_systems')
                 .upsert(mapUpdates, { 
                     onConflict: 'system_id',
-                    ignoreDuplicates: false // Forces PostgreSQL to overwrite with the fresh data
+                    ignoreDuplicates: false 
                 });
             
             if (mapError) throw mapError;

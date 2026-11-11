@@ -1,7 +1,13 @@
 <!-- src/routes/eve/+page.svelte -->
 <script lang="ts">
-    // We will wire this up to a +page.server.ts file later 
-    // to fetch the faction_stats and campaign_escrows data.
+    import WarzoneMap from '$lib/features/eve-home/WarzoneMap.svelte';
+
+
+    // Accept data from a +page.server.ts file (which we will wire up next)
+    let { data } = $props();
+
+    // Fallback to an empty array so the page doesn't crash before the server file is ready
+    let systems = $derived(data?.warzoneSystems || []);
 </script>
 
 <div class="eve-dashboard">
@@ -20,6 +26,15 @@
             <h2>System Control</h2>
             <p>Faction stats will load here soon...</p>
         </div>
+    </div>
+
+    <div class="map-section">
+        <h2>Live Warzone Map</h2>
+        {#if systems.length > 0}
+            <WarzoneMap {systems} />
+        {:else}
+            <p class="placeholder-text">Loading warzone topology...</p>
+        {/if}
     </div>
 </div>
 
@@ -54,6 +69,7 @@
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         gap: 1.5rem;
+        margin-bottom: 1.5rem;
     }
 
     .card {
@@ -64,15 +80,33 @@
         backdrop-filter: blur(12px);
     }
 
+    .map-section {
+        margin-top: 2rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+    }
+
+    .map-section h2 {
+        margin: 0 0 1.5rem 0;
+        font-size: 1.1rem;
+        color: #d4af37;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        align-self: flex-start;
+    }
+
     .card h2 {
         margin: 0 0 1rem 0;
         font-size: 1.1rem;
         color: #d4af37;
         text-transform: uppercase;
         letter-spacing: 1px;
+        align-self: flex-start;
     }
 
-    .card p {
+    .placeholder-text {
         color: #8d7b68;
         font-size: 0.9rem;
         margin: 0;
