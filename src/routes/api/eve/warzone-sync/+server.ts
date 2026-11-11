@@ -29,19 +29,26 @@ export async function GET({ request }: RequestEvent) {
         const startTime = performance.now();
         console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
 
-        const [statusRes, insurgencyRes] = await Promise.all([
+        // Fetching existing stats data + the new ESI data needed for the 3D map
+        const [statusRes, insurgencyRes, esiFwRes, esiInsurgenciesRes] = await Promise.all([
             fetch('https://www.eveonline.com/api/warzone/status'),
-            fetch('https://www.eveonline.com/api/warzone/insurgency')
+            fetch('https://www.eveonline.com/api/warzone/insurgency'),
+            fetch('https://esi.evetech.net/latest/fw/systems/'),
+            fetch('https://esi.evetech.net/latest/fw/insurgencies/')
         ]);
 
-        if (!statusRes.ok || !insurgencyRes.ok) {
-            throw new Error(`API fetch failed. Status: ${statusRes.status} / Insurgency: ${insurgencyRes.status}`);
+        if (!statusRes.ok || !insurgencyRes.ok || !esiFwRes.ok || !esiInsurgenciesRes.ok) {
+            throw new Error(`API fetch failed. Status: ${statusRes.status} / ESI: ${esiFwRes.status}`);
         }
 
         const statusData = await statusRes.json();
         const insurgencyData = await insurgencyRes.json();
+        const fwSystems = await esiFwRes.json();
+        const activeInsurgencies = await esiInsurgenciesRes.json();
 
+        // ---------------------------------------------------------
         // 1. Tally Factional Warfare Solar System Ownership
+        // ---------------------------------------------------------
         let amarrCount = 0, minmatarCount = 0, caldariCount = 0, gallenteCount = 0;
 
         for (const sys of statusData) {
@@ -51,7 +58,9 @@ export async function GET({ request }: RequestEvent) {
             else if (sys.ownerFaction === FACTIONS.GALLENTE) gallenteCount++;
         }
 
+        // ---------------------------------------------------------
         // 2. Parse Pirate Insurgency States & Escrows
+        // ---------------------------------------------------------
         const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
@@ -105,7 +114,9 @@ export async function GET({ request }: RequestEvent) {
             });
         }
 
+        // ---------------------------------------------------------
         // 3. Insert into faction_stats
+        // ---------------------------------------------------------
         const { error: statsError } = await supabase
             .schema('eve')
             .from('faction_stats')
@@ -130,7 +141,9 @@ export async function GET({ request }: RequestEvent) {
 
         if (statsError) throw statsError;
 
+        // ---------------------------------------------------------
         // 4. Upsert into campaign_escrows
+        // ---------------------------------------------------------
         if (campaignsToUpsert.length > 0) {
             const { error: escrowError } = await supabase
                 .schema('eve')
@@ -140,15 +153,67 @@ export async function GET({ request }: RequestEvent) {
             if (escrowError) throw escrowError;
         }
 
+        // ---------------------------------------------------------
+        // 5. Update 3D Map Warzone Systems Table
+        // ---------------------------------------------------------
+        // Fetch the details for each active insurgency to get the specific system states
+        const insurgencyDetails = await Promise.all(
+            activeInsurgencies.map(async (id: number) => {
+                const res = await fetch(`https://esi.evetech.net/latest/fw/insurgencies/${id}/`);
+                return res.ok ? await res.json() : null;
+            })
+        );
+
+        const systemStates = new Map();
+
+        insurgencyDetails.filter(Boolean).forEach(insurgency => {
+            insurgency.components.forEach((component: any) => {
+                const existing = systemStates.get(component.solar_system_id) || { corruption: 0, suppression: 0 };
+                if (component.status === 'active') {
+                    systemStates.set(component.solar_system_id, {
+                        corruption: component.corruption_level || existing.corruption,
+                        suppression: component.suppression_level || existing.suppression
+                    });
+                }
+            });
+        });
+
+        // Prep the bulk update array using the static map coordinates we initialized earlier
+        const mapUpdates = fwSystems.map((sys: any) => {
+            const states = systemStates.get(sys.solar_system_id) || { corruption: 0, suppression: 0 };
+            return {
+                system_id: sys.solar_system_id,
+                owner_faction_id: sys.owner_faction_id,
+                occupier_faction_id: sys.occupier_faction_id,
+                corruption_state: states.corruption,
+                suppression_state: states.suppression,
+                updated_at: new Date().toISOString()
+            };
+        });
+
+        // Update the warzone_systems table
+        if (mapUpdates.length > 0) {
+            const { error: mapError } = await supabase
+                .schema('eve')
+                .from('warzone_systems')
+                .upsert(mapUpdates, { 
+                    onConflict: 'system_id',
+                    ignoreDuplicates: false // Forces PostgreSQL to overwrite with the fresh data
+                });
+            
+            if (mapError) throw mapError;
+        }
+
         const executionTimeMs = Math.round(performance.now() - startTime);
-        console.log(`✅ Successfully synced EVE Faction Stats and Escrows in ${executionTimeMs}ms`);
+        console.log(`✅ Successfully synced EVE Faction Stats, Escrows, and Map Nodes in ${executionTimeMs}ms`);
 
         return json({
             success: true,
             executionTimeMs,
             systems: { amarr: amarrCount, minmatar: minmatarCount, caldari: caldariCount, gallente: gallenteCount },
             insurgencies: { angel: angel.state, guristas: guristas.state },
-            upsertedCampaigns: campaignsToUpsert.length
+            upsertedCampaigns: campaignsToUpsert.length,
+            updatedMapNodes: mapUpdates.length
         });
 
     } catch (error: any) {

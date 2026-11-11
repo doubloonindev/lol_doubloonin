@@ -8,7 +8,9 @@
     let filteredTransactions = $derived(
         activeTab === 'ALL' 
             ? transactions 
-            : transactions.filter(tx => tx.transaction_type === activeTab)
+            : activeTab === 'PAYOUT_CLAIM'
+                ? transactions.filter(tx => tx.transaction_type === 'PAYOUT_CLAIM' || tx.transaction_type === 'STREAK_BONUS')
+                : transactions.filter(tx => tx.transaction_type === activeTab)
     );
 
     // Helper to format timestamps into readable strings
@@ -76,6 +78,8 @@
                                 Sold {tx.shares}x {tx.asset_name}
                             {:else if tx.transaction_type === 'PAYOUT_CLAIM'}
                                 Vault Claim
+                            {:else if tx.transaction_type === 'STREAK_BONUS'}
+                                {tx.asset_name}
                             {:else}
                                 Unknown Transaction
                             {/if}

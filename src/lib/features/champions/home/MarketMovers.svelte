@@ -49,12 +49,12 @@
         <button class:active={activeFilter === '1M'} onclick={() => activeFilter = '1M'}>30D</button>
     </div>
 
-    <div class="momentum-panel">
+   <div class="momentum-panel">
         <div class="momentum-column">
             <h2>📈 Rising Tide</h2>
             <div class="mover-list">
                 {#each topGainers as mover}
-                    <a href="/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
+                    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
                         <span 
                             class="mover-payout" 
                             class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
@@ -88,7 +88,7 @@
             <h2>📉 Sinking Ships</h2>
             <div class="mover-list">
                 {#each biggestLosers as mover}
-                    <a href="/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
+                    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
                         <span 
                             class="mover-payout" 
                             class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
