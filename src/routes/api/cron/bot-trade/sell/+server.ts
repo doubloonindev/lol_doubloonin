@@ -41,7 +41,7 @@ export async function GET({ request }: RequestEvent) {
         const botId = authData.user.id;
         console.log(`✅ Bot Authenticated (ID: ${botId})`);
 
-        // 2. Scan Market (To establish the benchmark "Best Ratio")
+        // 2. Scan Market (To calculate current ratios for all assets)
         console.log('📊 Scanning market to establish baseline yields...');
         const { data: assets, error: assetError } = await supabase
             .from('market_assets')
@@ -54,25 +54,15 @@ export async function GET({ request }: RequestEvent) {
         }
 
         const assetMap = new Map();
-        let bestRatio = -1;
 
         for (const asset of assets) {
             const dailyPayout = (asset.payout_rate_per_second || 0) * 86400;
             const ratio = dailyPayout / (asset.current_price || 1);
-            
             assetMap.set(asset.asset_id, { ...asset, ratio });
-
-            if (ratio > bestRatio) {
-                bestRatio = ratio;
-            }
         }
 
-        // Define a "poor ratio" threshold (e.g., yields less than 40% of the best market option)
-        const POOR_RATIO_THRESHOLD = bestRatio * 0.4;
-        console.log(`📉 Liquidation Threshold set at ratio: ${POOR_RATIO_THRESHOLD.toFixed(4)}`);
-
-        // 3. Evaluate Portfolio & Sell Poor Assets
-        console.log('📦 Evaluating current portfolio...');
+        // 3. Evaluate Portfolio & Find the Single Worst Asset
+        console.log('📦 Evaluating current portfolio to find the worst performer...');
         const { data: holdings, error: holdingsError } = await supabase
             .from('user_holdings')
             .select('asset_id, shares')
@@ -81,47 +71,55 @@ export async function GET({ request }: RequestEvent) {
 
         if (holdingsError) throw new Error(`Failed to fetch holdings: ${holdingsError.message}`);
 
-        let sellLogs = [];
-        
-        if (holdings && holdings.length > 0) {
-            for (const holding of holdings) {
-                const assetInfo = assetMap.get(holding.asset_id);
-                if (!assetInfo) continue;
+        if (!holdings || holdings.length === 0) {
+            console.log('💤 Portfolio is empty. No liquidations possible.');
+            return json({ success: true, message: 'No assets owned to sell.' });
+        }
 
-                if (assetInfo.ratio < POOR_RATIO_THRESHOLD) {
-                    console.log(`🗑️ Selling ${holding.shares}x ${assetInfo.name} (Ratio: ${assetInfo.ratio.toFixed(4)})`);
-                    
-                    const { error: sellError } = await supabase.rpc('trade_asset', {
-                        p_asset_id: holding.asset_id,
-                        p_is_buy: false,
-                        p_shares: holding.shares
-                    });
+        let worstRatio = Infinity;
+        let worstHolding = null;
+        let worstAssetInfo = null;
 
-                    if (sellError) {
-                        console.error(`Failed to sell ${assetInfo.name}:`, sellError);
-                    } else {
-                        sellLogs.push(`**Sold:** ${holding.shares}x ${assetInfo.name}\n**Price:** ${assetInfo.current_price}/share\n**Yield Ratio:** ${assetInfo.ratio.toFixed(4)} (Poor)`);
-                    }
-                }
+        // Iterate through all holdings to find the absolute lowest ratio
+        for (const holding of holdings) {
+            const assetInfo = assetMap.get(holding.asset_id);
+            if (!assetInfo) continue;
+
+            if (assetInfo.ratio < worstRatio) {
+                worstRatio = assetInfo.ratio;
+                worstHolding = holding;
+                worstAssetInfo = assetInfo;
             }
         }
 
-        // 4. Log Results
-        if (sellLogs.length > 0) {
-            console.log('✅ Liquidations completed successfully!');
-            // Send red colored embed for liquidations
-            await sendDiscordLog("📉 Bot Liquidated Poor Assets", sellLogs.join('\n\n'), 15548997); 
+        // 4. Sell Exactly 1 Share of the Worst Asset
+        if (worstHolding && worstAssetInfo) {
+            console.log(`🗑️ Worst Performer Found: ${worstAssetInfo.name} (Ratio: ${worstRatio.toFixed(4)}). Selling 1 share...`);
+            
+            const { error: sellError } = await supabase.rpc('trade_asset', {
+                p_asset_id: worstHolding.asset_id,
+                p_is_buy: false,
+                p_shares: 1 // Hardcoded to 1 share
+            });
+
+            if (sellError) {
+                console.error(`Failed to sell ${worstAssetInfo.name}:`, sellError);
+                throw new Error(`Sell RPC failed: ${sellError.message}`);
+            }
+
+            console.log('✅ Liquidation completed successfully!');
+            
+            const logMessage = `**Sold:** 1x ${worstAssetInfo.name}\n**Price:** ${worstAssetInfo.current_price}/share\n**Yield Ratio:** ${worstRatio.toFixed(4)} (Worst in portfolio)`;
+            await sendDiscordLog("📉 Bot Liquidated Worst Asset", logMessage, 15548997); 
             
             return json({
                 success: true,
-                message: `Liquidated ${sellLogs.length} poor performing assets.`
+                message: `Liquidated 1 share of ${worstAssetInfo.name}.`
             });
         } else {
-            console.log('💤 Portfolio is healthy. No liquidations needed.');
-            
             return json({
                 success: true,
-                message: 'No poor assets found to sell.'
+                message: 'Failed to identify the worst asset.'
             });
         }
 
