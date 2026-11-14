@@ -10,7 +10,18 @@
         500011: 'Angel Cartel'
     };
 
+    // Dictionary to translate the numeric ID back into the image filename slug
+    const FACTION_SLUGS: Record<number, string> = {
+        500001: 'caldari',
+        500002: 'minmatar',
+        500003: 'amarr',
+        500004: 'gallente',
+        500010: 'guristas',
+        500011: 'angel'
+    };
+
     let factionName = $derived(FACTION_NAMES[data.factionId] || 'Unknown Faction');
+    let factionSlug = $derived(FACTION_SLUGS[data.factionId] || 'unknown');
 
     // Calculate how many systems they actually control right now, 
     // using the same control logic from the interactive map.
@@ -35,8 +46,16 @@
 <div class="faction-page">
     <header class="faction-header">
         <a href="/eve" class="back-link">← Back to Warzone</a>
-        <h1>{factionName}</h1>
-        <p>Live factional warfare metrics and system control.</p>
+        
+        <div class="header-content">
+            <!-- Dynamically load the image from the /static/images/factions folder -->
+            <img src="/assets/images/eve/faction-detail-backgrounds/{factionSlug}.jpg" alt="{factionName} Background" class="faction-logo" />
+            
+            <div class="header-text">
+                <h1>{factionName}</h1>
+                <p>Live factional warfare metrics and system control.</p>
+            </div>
+        </div>
     </header>
 
     <div class="stats-grid">
@@ -76,11 +95,26 @@
         padding-bottom: 1rem;
     }
 
+    .header-content {
+        display: flex;
+        align-items: center;
+        gap: 1.5rem;
+    }
+
+    .faction-logo {
+        width: 80px;
+        height: 80px;
+        border-radius: 8px; /* Slight rounding for a clean look */
+        object-fit: cover;
+        border: 2px solid rgba(212, 175, 55, 0.3);
+        background-color: rgba(15, 10, 5, 0.8);
+    }
+
     .back-link {
         display: inline-block;
         color: #8b949e;
         text-decoration: none;
-        margin-bottom: 1rem;
+        margin-bottom: 1.5rem;
         font-size: 0.9rem;
         transition: color 0.2s ease;
     }
@@ -89,7 +123,7 @@
         color: #d4af37;
     }
 
-    .faction-header h1 {
+    .header-text h1 {
         color: #e5e7eb;
         font-size: 2rem;
         margin: 0 0 0.5rem 0;
@@ -97,7 +131,7 @@
         text-transform: uppercase;
     }
 
-    .faction-header p {
+    .header-text p {
         color: #8b949e;
         margin: 0;
         font-size: 1rem;

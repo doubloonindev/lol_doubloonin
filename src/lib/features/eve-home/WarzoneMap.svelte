@@ -83,10 +83,26 @@
             case FACTIONS.MINMATAR: return '#ef4444'; 
             case FACTIONS.CALDARI: return '#3b82f6';  
             case FACTIONS.GALLENTE: return '#10b981'; 
-            case FACTIONS.GURISTAS: return '#ea580c'; 
+            case FACTIONS.GURISTAS: return '#8C6A3E'; 
             case FACTIONS.ANGEL: return '#f8fafc'; 
             default: return '#6b7280';                
         }
+    };
+
+    // Helper to determine the stroke outline color for active insurgencies
+    const getInsurgencyStroke = (ownerId: number, corrState: number) => {
+        // If the system is inactive (-1), hide the outline
+        if (corrState === -1) return 'transparent';
+
+        // If it is 0 or higher, it is an active or forecast insurgency target
+        if (ownerId === FACTIONS.CALDARI || ownerId === FACTIONS.GALLENTE) {
+            return '#8C6A3E'; // Guristas Orange
+        }
+        if (ownerId === FACTIONS.AMARR || ownerId === FACTIONS.MINMATAR) {
+            return '#f8fafc'; // Angel Cartel White
+        }
+        
+        return 'transparent';
     };
 </script>
 
@@ -109,6 +125,8 @@
                         <circle 
                             r="1.75" 
                             fill={getNodeColor(sys.owner_faction_id, sys.occupier_faction_id, sys.corruption_state)} 
+                            stroke={getInsurgencyStroke(sys.owner_faction_id, sys.corruption_state)}
+                            stroke-width={sys.corruption_state > -1 ? "0.75" : "0"}
                             class="node-circle"
                             class:dimmed={isDimmed}
                         />
