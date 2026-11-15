@@ -73,12 +73,14 @@ export async function GET({ request }: RequestEvent) {
         const angelTotalStolen = angelStealData[FACTIONS.AMARR] + angelStealData[FACTIONS.MINMATAR];
 
         // 4. Update the active escrows in the database using an RPC to ensure atomic addition
-        const { error: rpcError } = await supabase.rpc('process_escrow_tick', {
-            guristas_added: guristasTotalStolen,
-            guristas_victims: guristasStealData,
-            angel_added: angelTotalStolen,
-            angel_victims: angelStealData
-        });
+        const { error: rpcError } = await supabase
+            .schema('eve') // <-- Add this line
+            .rpc('process_escrow_tick', {
+                guristas_added: guristasTotalStolen,
+                guristas_victims: guristasStealData,
+                angel_added: angelTotalStolen,
+                angel_victims: angelStealData
+            });
 
         if (rpcError) throw rpcError;
 
