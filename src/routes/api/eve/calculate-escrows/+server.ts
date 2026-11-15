@@ -20,10 +20,11 @@ export async function GET({ request }: RequestEvent) {
 
         // 1. Fetch the most recent daily payout for each empire
         const { data: recentPayouts, error: payoutError } = await supabase
+            .schema('eve')
             .from('faction_payout_history')
             .select('faction_id, payout')
             .order('recorded_at', { ascending: false })
-            .limit(10); // Grab enough rows to ensure we get the latest for all 4
+            .limit(10);
 
         if (payoutError) throw payoutError;
 
