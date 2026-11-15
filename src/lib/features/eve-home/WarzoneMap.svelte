@@ -1,17 +1,13 @@
 <script lang="ts">
     interface SystemNode {
         system_id: number;
-        name: string;
-        x: number;
-        y: number;
-        z: number;
         owner_faction_id: number;
         occupier_faction_id: number;
         corruption_state: number;
         suppression_state: number;
     }
 
-    let { systems = [] }: { systems: SystemNode[] } = $props();
+    let { systems = [], escrows = [] }: { systems: SystemNode[], escrows: any[] } = $props();
 
     const FACTIONS = {
         CALDARI: 500001,
@@ -22,50 +18,6 @@
         ANGEL: 500011
     };
 
-    // Add this new mapping dictionary
-    const FACTION_SLUGS: Record<number, string> = {
-        [FACTIONS.CALDARI]: 'caldari',
-        [FACTIONS.MINMATAR]: 'minmatar',
-        [FACTIONS.AMARR]: 'amarr',
-        [FACTIONS.GALLENTE]: 'gallente',
-        [FACTIONS.GURISTAS]: 'guristas',
-        [FACTIONS.ANGEL]: 'angel'
-    };
-
-    const FACTION_NAMES: Record<number, string> = {
-        [FACTIONS.CALDARI]: 'Caldari State',
-        [FACTIONS.MINMATAR]: 'Minmatar Republic',
-        [FACTIONS.AMARR]: 'Amarr Empire',
-        [FACTIONS.GALLENTE]: 'Gallente Federation'
-    };
-
-    // Track which faction the user's mouse is currently resting on
-    let hoveredFaction = $state<number | null>(null);
-
-    // Calculate the geographical center (centroid) for each faction's label
-    let groupedSystemsArray = $derived(
-        Object.entries(
-            systems.reduce((acc, sys) => {
-                const owner = sys.owner_faction_id;
-                if (!acc[owner]) acc[owner] = { systems: [], sumX: 0, sumZ: 0 };
-                
-                acc[owner].systems.push(sys);
-                acc[owner].sumX += sys.x;
-                acc[owner].sumZ += sys.z;
-                
-                return acc;
-            }, {} as Record<number, { systems: SystemNode[], sumX: number, sumZ: number }>)
-        ).map(([id, data]) => {
-            return {
-                factionId: Number(id),
-                systems: data.systems,
-                // Average the coordinates to find the exact center of the clump
-                centerX: data.sumX / data.systems.length,
-                centerZ: data.sumZ / data.systems.length 
-            };
-        })
-    );
-
     // Helper to determine who actually controls the system right now
     const getCurrentController = (ownerId: number, occupierId: number, corrState: number) => {
         if (corrState === 5) {
@@ -75,125 +27,235 @@
         return (occupierId && occupierId !== 0) ? occupierId : ownerId;
     };
 
-    const getNodeColor = (ownerId: number, occupierId: number, corrState: number) => {
-        const currentController = getCurrentController(ownerId, occupierId, corrState);
+    // Dynamically calculate the map stats directly from your live systems database!
+    let mapData = $derived.by(() => {
+        const data = {
+            gallente_systems: 0, caldari_systems: 0, amarr_systems: 0, minmatar_systems: 0,
+            guristas_corruption: 0, angel_corruption: 0,
+            gallente_victims: 0, caldari_victims: 0, amarr_victims: 0, minmatar_victims: 0
+        };
 
-        switch (currentController) {
-            case FACTIONS.AMARR: return '#d4af37';   
-            case FACTIONS.MINMATAR: return '#ef4444'; 
-            case FACTIONS.CALDARI: return '#3b82f6';  
-            case FACTIONS.GALLENTE: return '#10b981'; 
-            case FACTIONS.GURISTAS: return '#8C6A3E'; 
-            case FACTIONS.ANGEL: return '#f8fafc'; 
-            default: return '#6b7280';                
-        }
+        systems.forEach(sys => {
+            // 1. Calculate Absolute Control (Radii sizes)
+            const controller = getCurrentController(sys.owner_faction_id, sys.occupier_faction_id, sys.corruption_state);
+            if (controller === FACTIONS.GALLENTE) data.gallente_systems++;
+            if (controller === FACTIONS.CALDARI) data.caldari_systems++;
+            if (controller === FACTIONS.AMARR) data.amarr_systems++;
+            if (controller === FACTIONS.MINMATAR) data.minmatar_systems++;
+            
+            // 2. Calculate Insurgency Gravity (Orbital Positions)
+            // If corruption_state > -1, the system is an active/forecast insurgency target
+            if (sys.corruption_state > -1) {
+                if (sys.owner_faction_id === FACTIONS.GALLENTE) {
+                    data.guristas_corruption++;
+                    data.gallente_victims++;
+                } else if (sys.owner_faction_id === FACTIONS.CALDARI) {
+                    data.guristas_corruption++;
+                    data.caldari_victims++;
+                } else if (sys.owner_faction_id === FACTIONS.AMARR) {
+                    data.angel_corruption++;
+                    data.amarr_victims++;
+                } else if (sys.owner_faction_id === FACTIONS.MINMATAR) {
+                    data.angel_corruption++;
+                    data.minmatar_victims++;
+                }
+            }
+        });
+
+        return data;
+    });
+
+    const formatPrice = (rawPrice: any) => {
+        const safeNumber = Number(rawPrice);
+        return new Intl.NumberFormat("en-US", {
+            minimumFractionDigits: 0, maximumFractionDigits: 0,
+        }).format(isNaN(safeNumber) ? 0 : safeNumber);
     };
 
-    // Helper to determine the stroke outline color for active insurgencies
-    const getInsurgencyStroke = (ownerId: number, corrState: number) => {
-        // If the system is inactive (-1), hide the outline
-        if (corrState === -1) return 'transparent';
-
-        // If it is 0 or higher, it is an active or forecast insurgency target
-        if (ownerId === FACTIONS.CALDARI || ownerId === FACTIONS.GALLENTE) {
-            return '#8C6A3E'; // Guristas Orange
-        }
-        if (ownerId === FACTIONS.AMARR || ownerId === FACTIONS.MINMATAR) {
-            return '#f8fafc'; // Angel Cartel White
-        }
-        
-        return 'transparent';
+    const getStolenIsk = (pirateId: number) => {
+        const campaign = escrows.find((e: any) => e.pirate_faction_id === pirateId);
+        return campaign ? formatPrice(campaign.accumulated_isk) : "0";
     };
+
+    const getRadius = (systemsCount: number) => Math.sqrt(Math.max(systemsCount, 1)) * 50;
+
+    // MATH: Dynamic Orbital Intersection Logic
+    const getPiratePos = (
+        topSystems: number,
+        bottomSystems: number,
+        pirateSystems: number,
+        topVictims: number,
+        bottomVictims: number,
+        baseX: number,
+    ) => {
+        const isLeft = baseX === 0;
+        const getVoidPos = () => ({ x: isLeft ? 400 - 60 : 0 + 60, y: 450 });
+
+        const totalVictims = topVictims + bottomVictims;
+        if (totalVictims === 0) return getVoidPos();
+
+        const yTop = 250;
+        const yBot = 650;
+        const d = yBot - yTop;
+
+        const rTop = getRadius(topSystems);
+        const rBot = getRadius(bottomSystems);
+        const rPirate = getRadius(pirateSystems);
+
+        let intX, intY;
+        if (rTop + rBot < d) {
+            intY = yTop + rTop + (d - rTop - rBot) / 2;
+            intX = baseX;
+        } else {
+            intY = (Math.pow(rTop, 2) - Math.pow(rBot, 2) - Math.pow(yTop, 2) + Math.pow(yBot, 2)) / (2 * d);
+            const xSq = Math.pow(rTop, 2) - Math.pow(intY - yTop, 2);
+            const xOff = xSq > 0 ? Math.sqrt(xSq) : 0;
+            intX = isLeft ? baseX + xOff : baseX - xOff;
+        }
+
+        const isTopMain = topVictims >= bottomVictims;
+        const mainCy = isTopMain ? yTop : yBot;
+        const mainR = isTopMain ? rTop : rBot;
+        const minorVictims = isTopMain ? bottomVictims : topVictims;
+
+        const rTopTouch = isTopMain ? rTop : rTop + rPirate;
+        const rBotTouch = isTopMain ? rBot + rPirate : rBot;
+
+        let touchX, touchY;
+        if (rTopTouch + rBotTouch < d) {
+            touchY = mainCy;
+            touchX = isLeft ? baseX + mainR : baseX - mainR;
+        } else {
+            touchY = (Math.pow(rTopTouch, 2) - Math.pow(rBotTouch, 2) - Math.pow(yTop, 2) + Math.pow(yBot, 2)) / (2 * d);
+            const xSqTouch = Math.pow(mainR, 2) - Math.pow(touchY - mainCy, 2);
+            const xOffTouch = xSqTouch > 0 ? Math.sqrt(xSqTouch) : 0;
+            touchX = isLeft ? baseX + xOffTouch : baseX - xOffTouch;
+        }
+
+        const targetAngle = Math.atan2(intY - mainCy, intX - baseX);
+        const startAngle = Math.atan2(touchY - mainCy, touchX - baseX);
+        const ratio = minorVictims / totalVictims;
+        const progress = ratio / 0.5;
+
+        let angleDiff = targetAngle - startAngle;
+        while (angleDiff > Math.PI) angleDiff -= 2 * Math.PI;
+        while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
+
+        const finalAngle = startAngle + angleDiff * progress;
+
+        const actualCorruption = pirateSystems / 3;
+        const clampedCorruption = Math.min(Math.max(actualCorruption, 1), 25);
+        const pullProgress = (clampedCorruption - 1) / 24;
+        const distanceMultiplier = 1.0 - pullProgress * 0.8;
+        const currentRadiusDistance = mainR * distanceMultiplier;
+
+        return {
+            x: baseX + currentRadiusDistance * Math.cos(finalAngle),
+            y: mainCy + currentRadiusDistance * Math.sin(finalAngle),
+        };
+    };
+
+    let guristasPos = $derived(
+        getPiratePos(
+            mapData.gallente_systems,
+            mapData.caldari_systems,
+            mapData.guristas_corruption * 3,
+            mapData.gallente_victims,
+            mapData.caldari_victims,
+            0
+        )
+    );
+
+    let angelPos = $derived(
+        getPiratePos(
+            mapData.minmatar_systems,
+            mapData.amarr_systems,
+            mapData.angel_corruption * 3,
+            mapData.minmatar_victims,
+            mapData.amarr_victims,
+            400
+        )
+    );
 </script>
 
-<!-- Clear the hover state if the mouse leaves the map entirely -->
-<div class="map-container" onmouseleave={() => hoveredFaction = null}>
-    <svg viewBox="-110 -110 220 220" class="warzone-svg">
-        {#each groupedSystemsArray as group}
-            <!-- Set the hover state to this faction when entering their territory -->
-            <a href="/eve/{FACTION_SLUGS[group.factionId]}"
-               class="faction-group"
-               onmouseenter={() => hoveredFaction = group.factionId}
-            >
-                
-                <!-- Render the solar systems -->
-                {#each group.systems as sys}
-                    {@const controller = getCurrentController(sys.owner_faction_id, sys.occupier_faction_id, sys.corruption_state)}
-                    {@const isDimmed = hoveredFaction !== null && controller !== hoveredFaction}
-                    
-                    <g transform="translate({sys.x}, {-sys.z})">
-                        <circle 
-                            r="1.75" 
-                            fill={getNodeColor(sys.owner_faction_id, sys.occupier_faction_id, sys.corruption_state)} 
-                            stroke={getInsurgencyStroke(sys.owner_faction_id, sys.corruption_state)}
-                            stroke-width={sys.corruption_state > -1 ? "0.75" : "0"}
-                            class="node-circle"
-                            class:dimmed={isDimmed}
-                        />
-                    </g>
-                {/each}
-                
-                <!-- Render the dynamically centered faction label -->
-                {#if FACTION_NAMES[group.factionId]}
-                    {@const isLabelDimmed = hoveredFaction !== null && hoveredFaction !== group.factionId}
-                    <text 
-                        x={group.centerX} 
-                        y={-group.centerZ} 
-                        class="faction-label"
-                        class:dimmed={isLabelDimmed}
-                        class:highlighted={hoveredFaction === group.factionId}
-                    >
-                        {FACTION_NAMES[group.factionId]}
-                    </text>
-                {/if}
-                
-            </a>
-        {/each}
+<section class="py-24 relative overflow-hidden bg-[#0A1118]">
+    <svg class="absolute w-0 h-0">
+        <defs>
+            <filter id="weathered-ink" x="-20%" y="-20%" width="140%" height="140%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="3" result="noise" />
+                <feDisplacementMap in="SourceGraphic" in2="noise" scale="150" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+        </defs>
     </svg>
-</div>
+
+    <div class="max-w-7xl mx-auto px-6 relative z-10 mb-16 text-center">
+        <h2 class="text-4xl sm:text-6xl font-pirate text-[#e0cfa1] mb-4 tracking-tight drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]">
+            Live Warzone Control
+        </h2>
+        <p class="text-[#b39e72] max-w-2xl mx-auto text-lg font-serif">
+            Circle size represents active systems controlled. Pirate insurgencies physically anchor to their primary victim and slide toward secondary targets based on corruption spread.
+        </p>
+    </div>
+
+    <div class="w-full grid lg:grid-cols-2 relative z-10">
+        <div class="w-full">
+            <svg width="100%" height="1000" viewBox="0 -250 400 1400" class="overflow-visible">
+                <circle cx="0" cy="250" r={getRadius(mapData.gallente_systems)} fill="#D6C598" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+                <circle cx="0" cy="650" r={getRadius(mapData.caldari_systems)} fill="#E6D5A8" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+                <circle cx={guristasPos.x} cy={guristasPos.y} r={getRadius(mapData.guristas_corruption * 3)} fill="#B59960" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+
+                <g transform="translate(0, 250)">
+                    <text x="80" y={-getRadius(mapData.gallente_systems) + 35} text-anchor="middle" fill="#00695C" dominant-baseline="hanging" class="map-text font-serif font-bold text-[48px] transition-all duration-1000">Gallente</text>
+                    <text x="80" y={-getRadius(mapData.gallente_systems) + 95} text-anchor="middle" fill="#3E2723" dominant-baseline="hanging" class="map-text font-serif text-[28px] transition-all duration-1000">{mapData.gallente_systems} Controlled</text>
+                </g>
+
+                <g transform="translate(0, 650)">
+                    <text x="80" y={getRadius(mapData.caldari_systems) - 95} text-anchor="middle" fill="#1565C0" dominant-baseline="bottom" class="map-text font-serif font-bold text-[48px] transition-all duration-1000">Caldari</text>
+                    <text x="80" y={getRadius(mapData.caldari_systems) - 45} text-anchor="middle" fill="#3E2723" dominant-baseline="bottom" class="map-text font-serif text-[28px] transition-all duration-1000">{mapData.caldari_systems} Controlled</text>
+                </g>
+
+                <g transform="translate({guristasPos.x}, {guristasPos.y})">
+                    <text x="0" y="-20" text-anchor="middle" fill="#864F22" dominant-baseline="bottom" class="map-text font-serif font-bold text-[36px] transition-all duration-1000">Guristas</text>
+                    <text x="0" y="10" text-anchor="middle" fill="#864F22" dominant-baseline="top" class="map-text font-serif text-[24px] transition-all duration-1000">{mapData.guristas_corruption} Corrupted</text>
+                    <text x="0" y="45" text-anchor="middle" fill="#3E2723" opacity="0.9" dominant-baseline="top" class="map-text font-serif font-bold text-[24px] transition-all duration-1000"><tspan font-family="sans-serif">Ƶ</tspan> {getStolenIsk(500010)} Stolen</text>
+                </g>
+            </svg>
+        </div>
+
+        <div class="w-full">
+            <svg width="100%" height="1000" viewBox="0 -250 400 1400" class="overflow-visible">
+                <circle cx="400" cy="250" r={getRadius(mapData.minmatar_systems)} fill="#D6C598" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+                <circle cx="400" cy="650" r={getRadius(mapData.amarr_systems)} fill="#E6D5A8" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+                <circle cx={angelPos.x} cy={angelPos.y} r={getRadius(mapData.angel_corruption * 3)} fill="#B59960" stroke="#1C120C" stroke-width="8" class="transition-all duration-1000 main-faction" />
+
+                <g transform="translate(400, 250)">
+                    <text x="-80" y={-getRadius(mapData.minmatar_systems) + 35} text-anchor="middle" fill="#C62828" dominant-baseline="hanging" class="map-text font-serif font-bold text-[48px] transition-all duration-1000">Minmatar</text>
+                    <text x="-80" y={-getRadius(mapData.minmatar_systems) + 95} text-anchor="middle" fill="#3E2723" dominant-baseline="hanging" class="map-text font-serif text-[28px] transition-all duration-1000">{mapData.minmatar_systems} Controlled</text>
+                </g>
+
+                <g transform="translate(400, 650)">
+                    <text x="-80" y={getRadius(mapData.amarr_systems) - 95} text-anchor="middle" fill="#EF6C00" dominant-baseline="bottom" class="map-text font-serif font-bold text-[48px] transition-all duration-1000">Amarr</text>
+                    <text x="-80" y={getRadius(mapData.amarr_systems) - 45} text-anchor="middle" fill="#3E2723" dominant-baseline="bottom" class="map-text font-serif text-[28px] transition-all duration-1000">{mapData.amarr_systems} Controlled</text>
+                </g>
+
+                <g transform="translate({angelPos.x}, {angelPos.y})">
+                    <text x="0" y="-20" text-anchor="middle" fill="#616161" dominant-baseline="bottom" class="map-text font-serif font-bold text-[36px] transition-all duration-1000">Angel Cartel</text>
+                    <text x="0" y="10" text-anchor="middle" fill="#3E2723" dominant-baseline="top" class="map-text font-serif text-[24px] transition-all duration-1000">{mapData.angel_corruption} Corrupted</text>
+                    <text x="0" y="45" text-anchor="middle" fill="#3E2723" opacity="0.9" dominant-baseline="top" class="map-text font-serif font-bold text-[24px] transition-all duration-1000"><tspan font-family="sans-serif">Ƶ</tspan> {getStolenIsk(500011)} Stolen</text>
+                </g>
+            </svg>
+        </div>
+    </div>
+</section>
 
 <style>
-    .map-container {
-        width: 100%;
-        /* Prevents the 1:1 map from becoming monstrously tall on large screens */
-        max-height: 75vh; 
-        margin: 0 auto;
-        overflow: visible; /* Lets the nodes breathe */
-    }
-
-    .warzone-svg {
-        width: 100%;
-        height: 100%;
-        display: block;
-    }
-
-    .faction-group {
-        cursor: pointer;
-    }
-
-    .node-circle {
-        transition: opacity 0.3s ease;
-    }
-
-    .faction-label {
-        fill: rgba(255, 255, 255, 0.5);
-        font-size: 7px;
-        font-weight: 600;
-        text-anchor: middle;
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
-        transition: fill 0.3s ease, opacity 0.3s ease;
-        text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.9), 0px -1px 2px rgba(0, 0, 0, 0.9);
-        cursor: pointer; /* Ensures the mouse turns into a hand when over the text */
-    }
-
-    /* Shared class to dim both enemy circles and enemy text labels */
-    .dimmed {
-        opacity: 0.15;
-    }
-
-    /* Highlight the text of the faction currently being hovered */
-    .faction-label.highlighted {
-        fill: rgba(255, 255, 255, 0.95);
+    :global(html) { scroll-behavior: smooth; }
+    .main-faction { filter: url(#weathered-ink); }
+    .map-text {
+        paint-order: stroke fill;
+        stroke: #fcf4e0;
+        stroke-width: 12px;
+        stroke-linejoin: round;
+        font-family: serif;
     }
 </style>
