@@ -11,25 +11,20 @@ const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 // EVE Online Faction IDs
 const FACTIONS = {
-    CALDARI: 500001,
-    MINMATAR: 500002,
-    AMARR: 500003,
-    GALLENTE: 500004,
-    GURISTAS: 500010,
-    ANGEL: 500011
+    CALDARI: 500001, MINMATAR: 500002, AMARR: 500003,
+    GALLENTE: 500004, GURISTAS: 500010, ANGEL: 500011
 };
 
 export async function GET({ request }: RequestEvent) {
-    // const authHeader = request.headers.get('Authorization');
-    // if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
-    //     return json({ error: 'Unauthorized' }, { status: 401 });
-    // }
+    const authHeader = request.headers.get('Authorization');
+    if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+        return json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
     try {
         const startTime = performance.now();
         console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
 
-       // Fetching existing stats data + the new ESI data needed for the 3D map
         const [statusRes, insurgencyRes, esiFwRes] = await Promise.all([
             fetch('https://www.eveonline.com/api/warzone/status'),
             fetch('https://www.eveonline.com/api/warzone/insurgency'),
@@ -59,6 +54,11 @@ export async function GET({ request }: RequestEvent) {
         // ---------------------------------------------------------
         // 2. Parse Pirate Insurgency States & Escrows
         // ---------------------------------------------------------
+        const fwSystemMap = new Map();
+        for (const sys of fwSystems) {
+            fwSystemMap.set(sys.solar_system_id, sys);
+        }
+
         const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
@@ -72,13 +72,20 @@ export async function GET({ request }: RequestEvent) {
 
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
+                    // Extract the system ID safely
+                    const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
+
                     if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
                         currentCorrScore++;
                         
-                        // Tally the owner faction for the escrow breakdown
-                        const owner = sys.solarSystem?.ownerFactionId;
-                        if (owner) {
-                            victimBreakdown[owner] = (victimBreakdown[owner] || 0) + 1;
+                        // ✨ FIXED: Determine the true victim by checking for an active occupier first
+                        const fwSys = fwSystemMap.get(sysId);
+                        if (fwSys) {
+                            const victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0) 
+                                ? fwSys.occupier_faction_id 
+                                : fwSys.owner_faction_id;
+                                
+                            victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
                         }
                     }
                     if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
@@ -101,7 +108,6 @@ export async function GET({ request }: RequestEvent) {
                 guristas = parsedData;
             }
 
-            // Prep the escrow row (omitting accumulated_isk preserves existing DB value on update)
             campaignsToUpsert.push({
                 campaign_id: campaign.campaignId,
                 pirate_faction_id: campaign.pirateFactionId,
@@ -119,21 +125,15 @@ export async function GET({ request }: RequestEvent) {
             .schema('eve')
             .from('faction_stats')
             .insert({
-                amarr_systems: amarrCount,
-                minmatar_systems: minmatarCount,
-                caldari_systems: caldariCount,
-                gallente_systems: gallenteCount,
+                amarr_systems: amarrCount, minmatar_systems: minmatarCount,
+                caldari_systems: caldariCount, gallente_systems: gallenteCount,
                 
-                angel_corruption: angel.corrScore,
-                angel_corruption_threshold: angel.corrThresh,
-                angel_suppression: angel.suppScore,
-                angel_suppression_threshold: angel.suppThresh,
+                angel_corruption: angel.corrScore, angel_corruption_threshold: angel.corrThresh,
+                angel_suppression: angel.suppScore, angel_suppression_threshold: angel.suppThresh,
                 angel_state: angel.state,
                 
-                guristas_corruption: guristas.corrScore,
-                guristas_corruption_threshold: guristas.corrThresh,
-                guristas_suppression: guristas.suppScore,
-                guristas_suppression_threshold: guristas.suppThresh,
+                guristas_corruption: guristas.corrScore, guristas_corruption_threshold: guristas.corrThresh,
+                guristas_suppression: guristas.suppScore, guristas_suppression_threshold: guristas.suppThresh,
                 guristas_state: guristas.state
             });
 
@@ -154,29 +154,14 @@ export async function GET({ request }: RequestEvent) {
        // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
         // ---------------------------------------------------------
-        
-        // Fetch existing systems from the DB to preserve their NOT NULL name and x,y,z coordinates
-        const { data: existingSystems, error: fetchError } = await supabase
-            .schema('eve')
-            .from('warzone_systems')
-            .select('system_id, name, x, y, z');
-            
-        if (fetchError) throw fetchError;
-
-        const existingSystemsMap = new Map();
-        existingSystems?.forEach(sys => existingSystemsMap.set(sys.system_id, sys));
-
         const systemStates = new Map();
 
-        // Build the system states directly from the eveonline.com API we already fetched
         for (const campaign of insurgencyData) {
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
-                    
                     if (sysId) {
                         systemStates.set(sysId, {
-                            // Use ?? so that a literal 0 is preserved
                             corruption: sys.corruptionState ?? 0,
                             suppression: sys.suppressionState ?? 0
                         });
@@ -185,29 +170,20 @@ export async function GET({ request }: RequestEvent) {
             }
         }
 
-        // Prep the bulk update array, merging live states with the static DB coordinates
         const mapUpdates = fwSystems.map((sys: any) => {
-            // Default to -1 (peaceful/inactive) if the system is not in the live insurgency dictionary
             const states = systemStates.get(sys.solar_system_id) || { corruption: -1, suppression: -1 };
-            const staticNode = existingSystemsMap.get(sys.solar_system_id);
             
-            if (!staticNode) return null;
-
             return {
-                system_id: sys.solar_system_id,
-                name: staticNode.name,
-                x: staticNode.x,       
-                y: staticNode.y,       
-                z: staticNode.z,       
+                system_id: sys.solar_system_id,     
                 owner_faction_id: sys.owner_faction_id,
                 occupier_faction_id: sys.occupier_faction_id,
                 corruption_state: states.corruption,
                 suppression_state: states.suppression,
                 updated_at: new Date().toISOString()
             };
-        }).filter(Boolean);
+        });
 
-        // Update the warzone_systems table
+        // Only update these specific columns, ignore x, y, z, and name
         if (mapUpdates.length > 0) {
             const { error: mapError } = await supabase
                 .schema('eve')
@@ -224,10 +200,8 @@ export async function GET({ request }: RequestEvent) {
         console.log(`✅ Successfully synced EVE Faction Stats, Escrows, and Map Nodes in ${executionTimeMs}ms`);
 
         return json({
-            success: true,
-            executionTimeMs,
+            success: true, executionTimeMs,
             systems: { amarr: amarrCount, minmatar: minmatarCount, caldari: caldariCount, gallente: gallenteCount },
-            insurgencies: { angel: angel.state, guristas: guristas.state },
             upsertedCampaigns: campaignsToUpsert.length,
             updatedMapNodes: mapUpdates.length
         });
