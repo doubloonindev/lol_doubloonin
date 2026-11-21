@@ -72,13 +72,11 @@ export async function GET({ request }: RequestEvent) {
 
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
-                    // Extract the system ID safely
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
 
                     if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
                         currentCorrScore++;
                         
-                        // ✨ FIXED: Determine the true victim by checking for an active occupier first
                         const fwSys = fwSystemMap.get(sysId);
                         if (fwSys) {
                             const victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0) 
@@ -119,6 +117,83 @@ export async function GET({ request }: RequestEvent) {
         }
 
         // ---------------------------------------------------------
+        // 2.5. Check for Warzone Shifts & Notify Discord
+        // ---------------------------------------------------------
+        const { data: lastStats } = await supabase
+            .schema('eve')
+            .from('faction_stats')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .single();
+
+        if (lastStats && env.DISCORD_WEBHOOK_URL_EVE) {
+            const changes: string[] = [];
+
+            // Empire System Counts
+            if (lastStats.amarr_systems !== amarrCount) {
+                changes.push(`**Amarr Empire Systems:** ${lastStats.amarr_systems} ➡️ **${amarrCount}**`);
+            }
+            if (lastStats.minmatar_systems !== minmatarCount) {
+                changes.push(`**Minmatar Republic Systems:** ${lastStats.minmatar_systems} ➡️ **${minmatarCount}**`);
+            }
+            if (lastStats.caldari_systems !== caldariCount) {
+                changes.push(`**Caldari State Systems:** ${lastStats.caldari_systems} ➡️ **${caldariCount}**`);
+            }
+            if (lastStats.gallente_systems !== gallenteCount) {
+                changes.push(`**Gallente Federation Systems:** ${lastStats.gallente_systems} ➡️ **${gallenteCount}**`);
+            }
+
+            // Pirate Corruption & Suppression
+            if (lastStats.angel_corruption !== angel.corrScore) {
+                changes.push(`**Angel Cartel Corruption:** ${lastStats.angel_corruption} ➡️ **${angel.corrScore}**`);
+            }
+            if (lastStats.angel_suppression !== angel.suppScore) {
+                changes.push(`**Angel Cartel Suppression:** ${lastStats.angel_suppression} ➡️ **${angel.suppScore}**`);
+            }
+            if (lastStats.angel_state !== angel.state) {
+                changes.push(`**Angel Insurgency State:** ${lastStats.angel_state} ➡️ **${angel.state}**`);
+            }
+
+            if (lastStats.guristas_corruption !== guristas.corrScore) {
+                changes.push(`**Guristas Pirates Corruption:** ${lastStats.guristas_corruption} ➡️ **${guristas.corrScore}**`);
+            }
+            if (lastStats.guristas_suppression !== guristas.suppScore) {
+                changes.push(`**Guristas Pirates Suppression:** ${lastStats.guristas_suppression} ➡️ **${guristas.suppScore}**`);
+            }
+            if (lastStats.guristas_state !== guristas.state) {
+                changes.push(`**Guristas Insurgency State:** ${lastStats.guristas_state} ➡️ **${guristas.state}**`);
+            }
+
+            // Only send the webhook if at least one value actually changed
+            if (changes.length > 0) {
+                try {
+                    const webhookRes = await fetch(env.DISCORD_WEBHOOK_URL_EVE, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            embeds: [
+                                {
+                                    title: '⚠️ Warzone Shift Detected',
+                                    description: `The frontlines have moved. Here are the latest changes:\n\n${changes.join('\n')}`,
+                                    color: 0xF1C40F, // Gold/Yellow accent bar
+                                    footer: { text: 'doubloon.in Market Updates' },
+                                    timestamp: new Date().toISOString()
+                                }
+                            ]
+                        })
+                    });
+
+                    if (!webhookRes.ok) {
+                        console.error(`⚠️ Discord webhook failed: ${webhookRes.status}`);
+                    }
+                } catch (discordErr: any) {
+                    console.error(`⚠️ Discord webhook network error: ${discordErr.message}`);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------
         // 3. Insert into faction_stats
         // ---------------------------------------------------------
         const { error: statsError } = await supabase
@@ -151,7 +226,7 @@ export async function GET({ request }: RequestEvent) {
             if (escrowError) throw escrowError;
         }
 
-       // ---------------------------------------------------------
+        // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
         // ---------------------------------------------------------
         const systemStates = new Map();
