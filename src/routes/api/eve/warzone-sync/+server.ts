@@ -258,15 +258,11 @@ export async function GET({ request }: RequestEvent) {
             };
         });
 
-        // Only update these specific columns, ignore x, y, z, and name
+        // Bulk update all 160 systems in a single DB call without touching name or x/y/z
         if (mapUpdates.length > 0) {
             const { error: mapError } = await supabase
                 .schema('eve')
-                .from('warzone_systems')
-                .upsert(mapUpdates, { 
-                    onConflict: 'system_id',
-                    ignoreDuplicates: false 
-                });
+                .rpc('bulk_update_warzone_systems', { payload: mapUpdates });
             
             if (mapError) throw mapError;
         }
