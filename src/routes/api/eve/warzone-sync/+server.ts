@@ -75,17 +75,25 @@ export async function GET({ request }: RequestEvent) {
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
 
                     if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
-                        currentCorrScore++;
-                        
-                        const fwSys = fwSystemMap.get(sysId);
-                        if (fwSys) {
-                            const victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0) 
-                                ? fwSys.occupier_faction_id 
-                                : fwSys.owner_faction_id;
-                                
-                            victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
-                        }
-                    }
+    currentCorrScore++;
+    
+    const fwSys = fwSystemMap.get(sysId);
+    let victimFaction: number | undefined;
+
+    if (fwSys) {
+        // FW system: prioritize active occupier over original owner
+        victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0) 
+            ? fwSys.occupier_faction_id 
+            : fwSys.owner_faction_id;
+    } else {
+        // Non-FW system (e.g., high-sec / non-FW low-sec): fallback to insurgency API owner
+        victimFaction = sys.solarSystem?.ownerFactionId;
+    }
+
+    if (victimFaction) {
+        victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
+    }
+}
                     if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
                         currentSuppScore++;
                     }
