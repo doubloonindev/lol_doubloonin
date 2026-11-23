@@ -63,7 +63,7 @@ export async function GET({ request }: RequestEvent) {
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
 
-        const campaignsToUpsert: any[] = [];
+        const campaignsMap = new Map<number, any>();
 
         for (const campaign of insurgencyData) {
             let currentCorrScore = 0;
@@ -78,17 +78,17 @@ export async function GET({ request }: RequestEvent) {
                         currentCorrScore++;
 
                         const fwSys = fwSystemMap.get(sysId);
-                        let victimFaction: number | undefined;
+                        const rawOccupier = fwSys ? fwSys.occupier_faction_id : sys.solarSystem?.occupierFactionId;
+                        const owner = fwSys ? fwSys.owner_faction_id : sys.solarSystem?.ownerFactionId;
 
-                        if (fwSys) {
-                            // FW system: prioritize active occupier over original owner
-                            victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0)
-                                ? fwSys.occupier_faction_id
-                                : fwSys.owner_faction_id;
-                        } else {
-                            // Non-FW system (e.g., High-Sec / non-FW Low-Sec): fallback to insurgency API owner
-                            victimFaction = sys.solarSystem?.ownerFactionId;
-                        }
+                        // Prioritize active empire occupier; fall back to original owner if uncaptured, High-Sec, or pirate-occupied
+                        const isEmpireOccupier =
+                            rawOccupier &&
+                            rawOccupier !== 0 &&
+                            rawOccupier !== FACTIONS.GURISTAS &&
+                            rawOccupier !== FACTIONS.ANGEL;
+
+                        const victimFaction = isEmpireOccupier ? rawOccupier : owner;
 
                         if (victimFaction) {
                             victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
@@ -115,14 +115,16 @@ export async function GET({ request }: RequestEvent) {
                 guristas = parsedData;
             }
 
-            campaignsToUpsert.push({
-                campaign_id: campaign.campaignId,
-                pirate_faction_id: campaign.pirateFactionId,
-                status: campaign.state,
-                created_at: campaign.startDateTime,
-                updated_at: new Date().toISOString(),
-                victim_breakdown: victimBreakdown
-            });
+            if (campaign.campaignId) {
+                campaignsMap.set(campaign.campaignId, {
+                    campaign_id: campaign.campaignId,
+                    pirate_faction_id: campaign.pirateFactionId,
+                    status: campaign.state,
+                    created_at: campaign.startDateTime,
+                    updated_at: new Date().toISOString(),
+                    victim_breakdown: victimBreakdown
+                });
+            }
         }
 
         // ---------------------------------------------------------
@@ -205,6 +207,8 @@ export async function GET({ request }: RequestEvent) {
         // ---------------------------------------------------------
         // 3. Upsert into campaign_escrows FIRST (so the trigger reads fresh victims)
         // ---------------------------------------------------------
+        const campaignsToUpsert = Array.from(campaignsMap.values());
+
         if (campaignsToUpsert.length > 0) {
             const { error: escrowError } = await supabase
                 .schema('eve')
