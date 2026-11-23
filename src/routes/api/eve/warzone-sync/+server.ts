@@ -123,7 +123,7 @@ export async function GET({ request }: RequestEvent) {
             .schema('eve')
             .from('faction_stats')
             .select('*')
-            .order('created_at', { ascending: false })
+            .order('captured_at', { ascending: false }) // <-- Changed from 'created_at'
             .limit(1)
             .single();
 
