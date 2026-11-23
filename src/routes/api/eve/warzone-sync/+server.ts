@@ -62,7 +62,7 @@ export async function GET({ request }: RequestEvent) {
         const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
-        
+
         const campaignsToUpsert: any[] = [];
 
         for (const campaign of insurgencyData) {
@@ -75,25 +75,26 @@ export async function GET({ request }: RequestEvent) {
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
 
                     if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
-    currentCorrScore++;
-    
-    const fwSys = fwSystemMap.get(sysId);
-    let victimFaction: number | undefined;
+                        currentCorrScore++;
 
-    if (fwSys) {
-        // FW system: prioritize active occupier over original owner
-        victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0) 
-            ? fwSys.occupier_faction_id 
-            : fwSys.owner_faction_id;
-    } else {
-        // Non-FW system (e.g., high-sec / non-FW low-sec): fallback to insurgency API owner
-        victimFaction = sys.solarSystem?.ownerFactionId;
-    }
+                        const fwSys = fwSystemMap.get(sysId);
+                        let victimFaction: number | undefined;
 
-    if (victimFaction) {
-        victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
-    }
-}
+                        if (fwSys) {
+                            // FW system: prioritize active occupier over original owner
+                            victimFaction = (fwSys.occupier_faction_id && fwSys.occupier_faction_id !== 0)
+                                ? fwSys.occupier_faction_id
+                                : fwSys.owner_faction_id;
+                        } else {
+                            // Non-FW system (e.g., High-Sec / non-FW Low-Sec): fallback to insurgency API owner
+                            victimFaction = sys.solarSystem?.ownerFactionId;
+                        }
+
+                        if (victimFaction) {
+                            victimBreakdown[victimFaction] = (victimBreakdown[victimFaction] || 0) + 1;
+                        }
+                    }
+
                     if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
                         currentSuppScore++;
                     }
@@ -131,7 +132,7 @@ export async function GET({ request }: RequestEvent) {
             .schema('eve')
             .from('faction_stats')
             .select('*')
-            .order('captured_at', { ascending: false }) // <-- Changed from 'created_at'
+            .order('captured_at', { ascending: false })
             .limit(1)
             .single();
 
@@ -202,28 +203,7 @@ export async function GET({ request }: RequestEvent) {
         }
 
         // ---------------------------------------------------------
-        // 3. Insert into faction_stats
-        // ---------------------------------------------------------
-        const { error: statsError } = await supabase
-            .schema('eve')
-            .from('faction_stats')
-            .insert({
-                amarr_systems: amarrCount, minmatar_systems: minmatarCount,
-                caldari_systems: caldariCount, gallente_systems: gallenteCount,
-                
-                angel_corruption: angel.corrScore, angel_corruption_threshold: angel.corrThresh,
-                angel_suppression: angel.suppScore, angel_suppression_threshold: angel.suppThresh,
-                angel_state: angel.state,
-                
-                guristas_corruption: guristas.corrScore, guristas_corruption_threshold: guristas.corrThresh,
-                guristas_suppression: guristas.suppScore, guristas_suppression_threshold: guristas.suppThresh,
-                guristas_state: guristas.state
-            });
-
-        if (statsError) throw statsError;
-
-        // ---------------------------------------------------------
-        // 4. Upsert into campaign_escrows
+        // 3. Upsert into campaign_escrows FIRST (so the trigger reads fresh victims)
         // ---------------------------------------------------------
         if (campaignsToUpsert.length > 0) {
             const { error: escrowError } = await supabase
@@ -233,6 +213,27 @@ export async function GET({ request }: RequestEvent) {
 
             if (escrowError) throw escrowError;
         }
+
+        // ---------------------------------------------------------
+        // 4. Insert into faction_stats (fires trigger_update_faction_payouts)
+        // ---------------------------------------------------------
+        const { error: statsError } = await supabase
+            .schema('eve')
+            .from('faction_stats')
+            .insert({
+                amarr_systems: amarrCount, minmatar_systems: minmatarCount,
+                caldari_systems: caldariCount, gallente_systems: gallenteCount,
+
+                angel_corruption: angel.corrScore, angel_corruption_threshold: angel.corrThresh,
+                angel_suppression: angel.suppScore, angel_suppression_threshold: angel.suppThresh,
+                angel_state: angel.state,
+
+                guristas_corruption: guristas.corrScore, guristas_corruption_threshold: guristas.corrThresh,
+                guristas_suppression: guristas.suppScore, guristas_suppression_threshold: guristas.suppThresh,
+                guristas_state: guristas.state
+            });
+
+        if (statsError) throw statsError;
 
         // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
@@ -255,9 +256,9 @@ export async function GET({ request }: RequestEvent) {
 
         const mapUpdates = fwSystems.map((sys: any) => {
             const states = systemStates.get(sys.solar_system_id) || { corruption: -1, suppression: -1 };
-            
+
             return {
-                system_id: sys.solar_system_id,     
+                system_id: sys.solar_system_id,
                 owner_faction_id: sys.owner_faction_id,
                 occupier_faction_id: sys.occupier_faction_id,
                 corruption_state: states.corruption,
@@ -271,7 +272,7 @@ export async function GET({ request }: RequestEvent) {
             const { error: mapError } = await supabase
                 .schema('eve')
                 .rpc('bulk_update_warzone_systems', { payload: mapUpdates });
-            
+
             if (mapError) throw mapError;
         }
 
