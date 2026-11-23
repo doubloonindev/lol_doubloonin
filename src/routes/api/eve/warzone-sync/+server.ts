@@ -240,6 +240,98 @@ export async function GET({ request }: RequestEvent) {
         if (statsError) throw statsError;
 
         // ---------------------------------------------------------
+        // 4.5. Fetch Updated Escrows & Send 30-Min Discord Snapshot
+        // ---------------------------------------------------------
+        const webhookUrl = env.DISCORD_WEBHOOK_URL_EVE;
+
+        if (webhookUrl) {
+            try {
+                const [{ data: activeEscrows, error: escrowFetchErr }, { data: pendingPayouts, error: pendingFetchErr }] =
+                    await Promise.all([
+                        supabase
+                            .schema('eve')
+                            .from('campaign_escrows')
+                            .select('campaign_id, pirate_faction_id, accumulated_isk, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
+                            .eq('status', 'ACTIVE'),
+                        supabase
+                            .schema('eve')
+                            .from('pending_faction_payouts')
+                            .select('faction_id, stolen_amount')
+                    ]);
+
+                if (escrowFetchErr) throw escrowFetchErr;
+                if (pendingFetchErr) throw pendingFetchErr;
+
+                // Tally accumulated escrow totals per empire across active campaigns
+                let amarrStolen = 0, minmatarStolen = 0, caldariStolen = 0, gallenteStolen = 0;
+                let angelTotal = 0, guristasTotal = 0;
+
+                for (const row of activeEscrows ?? []) {
+                    amarrStolen += Number(row.amarr_dbln || 0);
+                    minmatarStolen += Number(row.minmatar_dbln || 0);
+                    caldariStolen += Number(row.caldari_dbln || 0);
+                    gallenteStolen += Number(row.gallente_dbln || 0);
+
+                    if (row.pirate_faction_id === FACTIONS.ANGEL) {
+                        angelTotal += Number(row.accumulated_isk || 0);
+                    } else if (row.pirate_faction_id === FACTIONS.GURISTAS) {
+                        guristasTotal += Number(row.accumulated_isk || 0);
+                    }
+                }
+
+                // Map current daily bleed rates for extra context
+                const dailyRate = new Map<number, number>();
+                for (const p of pendingPayouts ?? []) {
+                    dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
+                }
+
+                const fmt = (val: number) => val.toFixed(2);
+                const rateStr = (factionId: number) => {
+                    const rate = dailyRate.get(factionId) || 0;
+                    return rate > 0 ? ` *(+${fmt(rate)}/day)*` : '';
+                };
+
+                const escrowRes = await fetch(webhookUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        embeds: [
+                            {
+                                title: '🏴‍☠️ Active Pirate Escrow Tracker',
+                                description: 'Total Doubloons siphoned per share in currently active insurgencies:',
+                                color: 0xE74C3C, // Crimson accent bar to distinguish from shift alerts
+                                fields: [
+                                    {
+                                        name: `Angel Cartel Pot: ${fmt(angelTotal)} DBLN`,
+                                        value:
+                                            `**Amarr Empire:** ${fmt(amarrStolen)} DBLN${rateStr(FACTIONS.AMARR)}\n` +
+                                            `**Minmatar Republic:** ${fmt(minmatarStolen)} DBLN${rateStr(FACTIONS.MINMATAR)}`,
+                                        inline: false
+                                    },
+                                    {
+                                        name: `Guristas Pirates Pot: ${fmt(guristasTotal)} DBLN`,
+                                        value:
+                                            `**Caldari State:** ${fmt(caldariStolen)} DBLN${rateStr(FACTIONS.CALDARI)}\n` +
+                                            `**Gallente Federation:** ${fmt(gallenteStolen)} DBLN${rateStr(FACTIONS.GALLENTE)}`,
+                                        inline: false
+                                    }
+                                ],
+                                footer: { text: 'doubloon.in Escrow Ledger' },
+                                timestamp: new Date().toISOString()
+                            }
+                        ]
+                    })
+                });
+
+                if (!escrowRes.ok) {
+                    console.error(`⚠️ Escrow Discord webhook failed: ${escrowRes.status}`);
+                }
+            } catch (escrowDiscordErr: any) {
+                console.error(`⚠️ Escrow Discord notification error: ${escrowDiscordErr.message}`);
+            }
+        }
+
+        // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
         // ---------------------------------------------------------
         const systemStates = new Map();
