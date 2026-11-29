@@ -24,7 +24,8 @@ export const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
     ],
     LEC: [
         { name: 'LEC 2026 Summer', start: '2026-07-23', end: '2026-09-08' },
-        { name: 'LEC 2026 Summer Playoffs', start: '2026-09-08', end: '2026-10-08' }
+        { name: 'LEC 2026 Summer Playoffs', start: '2026-09-08', end: '2026-10-08' },
+        { name: 'LEC 2027 Winter', start: '2027-01-14', end: '2027-03-14' }
     ],
     CBLOL: [
         { name: 'CBLOL 2026 Split 2', start: '2026-07-25', end: '2026-09-15' },
@@ -40,7 +41,8 @@ export const TOURNAMENT_SCHEDULE: Record<string, TournamentPhase[]> = {
         { name: 'Worlds 2026 Play-In', start: '2026-10-14', end: '2026-11-01' },
         { name: 'Esports Nations Cup 2026', start: '2026-11-21', end: '2026-12-21' },
         { name: 'Asian Games 2026', start: '2026-09-28', end: '2026-10-28' },
-        { name: 'Demacia Cup Global Invitational 2026', start: '2026-09-28', end: '2026-10-28' }
+        { name: 'Demacia Cup Global Invitational 2026', start: '2026-09-28', end: '2026-10-28' },
+        { name: 'Red Bull League of Its Own 2026', start: '2026-12-04', end: '2026-12-28' }
     ]
 };
 

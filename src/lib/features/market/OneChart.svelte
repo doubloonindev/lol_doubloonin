@@ -15,7 +15,7 @@
 
     ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, TimeScale);
 
-    type DataPoint = { recorded_at: string; [key: string]: any };
+    import type { DataPoint } from '$lib/types/market';
 
     let { 
         title = 'Asset History',

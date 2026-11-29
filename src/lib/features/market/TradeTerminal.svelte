@@ -1,15 +1,18 @@
 <script lang="ts">
     import { enhance } from "$app/forms";
+    import type { GameId } from "$lib/types/market";
 
     let {
-        championId,
+        assetId,
+        game = "lol",
         price = $bindable(),
         userBalance = $bindable(),
         sharesOwned = $bindable(),
         isLoggedIn,
         form,
     }: {
-        championId: string;
+        assetId: string | number;
+        game?: GameId;
         price: number;
         userBalance: number;
         sharesOwned: number;
@@ -20,12 +23,11 @@
     let tradeAmount = $state(1);
     let isProcessing = $state(false);
     let tradeMessage = $state("");
-    
-    // ✨ NEW: Reference to hold our timeout function
-    let messageTimer: ReturnType<typeof setTimeout>; 
+
+    let messageTimer: ReturnType<typeof setTimeout>;
 
     $effect(() => {
-        if (form && !isProcessing) { 
+        if (form && !isProcessing) {
             if (form.error) {
                 tradeMessage = `❌ Trade Failed: ${form.error}`;
             } else if (form.success) {
@@ -37,7 +39,6 @@
                 sharesOwned = form.newShares;
             }
 
-            // ✨ NEW: Clear any old timers, then set a fresh 10-second countdown
             clearTimeout(messageTimer);
             messageTimer = setTimeout(() => {
                 tradeMessage = "";
@@ -80,13 +81,11 @@
             action="?/trade"
             use:enhance={({ submitter }) => {
                 isProcessing = true;
-                
-                // ✨ NEW: Stop the 10-second clock immediately so it doesn't erase our loading state
                 clearTimeout(messageTimer);
-                
-                const actionType = submitter?.getAttribute('value');
-                const actionText = actionType === 'buy' ? 'Buying' : 'Selling';
-                
+
+                const actionType = submitter?.getAttribute("value");
+                const actionText = actionType === "buy" ? "Buying" : "Selling";
+
                 tradeMessage = `⏳ ${actionText} ${tradeAmount} shares...`;
 
                 return async ({ update }) => {
@@ -95,7 +94,12 @@
                 };
             }}
         >
-            <input type="hidden" name="champion_id" value={championId} />
+            <input type="hidden" name="asset_id" value={assetId} />
+            <input type="hidden" name="game" value={game} />
+            {#if game === "lol"}
+                <!-- Keeps existing LoL +page.server.ts action working until migrated to asset_id -->
+                <input type="hidden" name="champion_id" value={assetId} />
+            {/if}
 
             <div class="controls">
                 <div class="input-group">
@@ -115,15 +119,21 @@
                         type="submit"
                         name="action_type"
                         value="buy"
-                        class="buy-btn">
-                        {isProcessing && tradeMessage.includes('Buying') ? 'PROCESSING...' : 'BUY'}
+                        class="buy-btn"
+                    >
+                        {isProcessing && tradeMessage.includes("Buying")
+                            ? "PROCESSING..."
+                            : "BUY"}
                     </button>
                     <button
                         type="submit"
                         name="action_type"
                         value="sell"
-                        class="sell-btn">
-                        {isProcessing && tradeMessage.includes('Selling') ? 'PROCESSING...' : 'SELL'}
+                        class="sell-btn"
+                    >
+                        {isProcessing && tradeMessage.includes("Selling")
+                            ? "PROCESSING..."
+                            : "SELL"}
                     </button>
                 </div>
             </div>
@@ -131,8 +141,8 @@
     </fieldset>
 
     {#if tradeMessage}
-        <p 
-            class="trade-feedback" 
+        <p
+            class="trade-feedback"
             class:error={tradeMessage.includes("❌")}
             class:processing={isProcessing}
         >
@@ -155,14 +165,14 @@
         display: flex;
         justify-content: space-between;
         align-items: flex-end;
-        border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+        border-bottom: 1px solid color-mix(in srgb, var(--accent, #d4af37) 25%, transparent);
         padding-bottom: 15px;
         margin-bottom: 20px;
     }
 
     .terminal-header h3 {
         margin: 0;
-        color: #d4af37;
+        color: var(--accent, #d4af37);
         text-transform: uppercase;
         letter-spacing: 2px;
     }
@@ -238,7 +248,7 @@
         transition: border-color 0.2s;
     }
     .input-group input:focus {
-        border-color: #d4af37;
+        border-color: var(--accent, #d4af37);
     }
     .input-group input:disabled {
         opacity: 0.5;
@@ -291,38 +301,13 @@
         border-radius: 8px;
         color: #34d399;
         text-align: center;
-    }
-    .trade-feedback.error {
-        background: rgba(239, 68, 68, 0.1);
-        border-color: rgba(239, 68, 68, 0.3);
-        color: #f87171;
-    }
-
-    @media (max-width: 600px) {
-        .controls {
-            flex-direction: column;
-            align-items: stretch;
-        }
-    }
-
-    .trade-feedback {
-        margin-top: 20px;
-        padding: 15px;
-        background: rgba(16, 185, 129, 0.1);
-        border: 1px solid rgba(16, 185, 129, 0.3);
-        border-radius: 8px;
-        color: #34d399;
-        text-align: center;
         transition: all 0.3s ease;
     }
-    
     .trade-feedback.error {
         background: rgba(239, 68, 68, 0.1);
         border-color: rgba(239, 68, 68, 0.3);
         color: #f87171;
     }
-
-    /* ✨ NEW: Processing Animation */
     .trade-feedback.processing {
         background: rgba(212, 175, 55, 0.1);
         border-color: rgba(212, 175, 55, 0.3);

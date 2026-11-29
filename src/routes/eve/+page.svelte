@@ -1,10 +1,11 @@
 <!-- src/routes/eve/+page.svelte -->
 <script lang="ts">
-    import WarzoneMap from '$lib/features/eve-home/WarzoneMap.svelte';
+    import WarzoneMap from '$lib/features/eve/WarzoneMap.svelte';
 
 
     // Accept data from a +page.server.ts file (which we will wire up next)
     let { data } = $props();
+    let escrows = $derived(data.escrows ?? []);
 
     // Fallback to an empty array so the page doesn't crash before the server file is ready
     let systems = $derived(data?.warzoneSystems || []);
@@ -31,7 +32,7 @@
     <div class="map-section">
         <h2>Live Warzone Map</h2>
         {#if systems.length > 0}
-            <WarzoneMap {systems} />
+            <WarzoneMap {systems} {escrows} />
         {:else}
             <p class="placeholder-text">Loading warzone topology...</p>
         {/if}
