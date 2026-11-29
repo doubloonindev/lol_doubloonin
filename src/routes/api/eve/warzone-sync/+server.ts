@@ -251,7 +251,7 @@ export async function GET({ request }: RequestEvent) {
                         supabase
                             .schema('eve')
                             .from('campaign_escrows')
-                            .select('campaign_id, pirate_faction_id, accumulated_isk, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
+                            .select('campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
                             .eq('status', 'ACTIVE'),
                         supabase
                             .schema('eve')
@@ -273,9 +273,9 @@ export async function GET({ request }: RequestEvent) {
                     gallenteStolen += Number(row.gallente_dbln || 0);
 
                     if (row.pirate_faction_id === FACTIONS.ANGEL) {
-                        angelTotal += Number(row.accumulated_isk || 0);
+                        angelTotal += Number(row.accumulated_dbln || 0);
                     } else if (row.pirate_faction_id === FACTIONS.GURISTAS) {
-                        guristasTotal += Number(row.accumulated_isk || 0);
+                        guristasTotal += Number(row.accumulated_dbln || 0);
                     }
                 }
 

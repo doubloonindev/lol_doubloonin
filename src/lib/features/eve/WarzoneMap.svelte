@@ -43,7 +43,7 @@
         return activeEmpire;
     };
 
-    let mapData = $derived.by(() => {
+let mapData = $derived.by(() => {
         const data = {
             gallente_systems: 0,
             caldari_systems: 0,
@@ -58,31 +58,27 @@
         };
 
         systems.forEach((sys) => {
-            // 1. Absolute Control (circle radii)
-            const controller = getCurrentController(
-                sys.owner_faction_id,
-                sys.occupier_faction_id,
-                sys.corruption_state
-            );
-            if (controller === FACTIONS.GALLENTE) data.gallente_systems++;
-            if (controller === FACTIONS.CALDARI) data.caldari_systems++;
-            if (controller === FACTIONS.AMARR) data.amarr_systems++;
-            if (controller === FACTIONS.MINMATAR) data.minmatar_systems++;
+            const activeEmpire = getActiveEmpire(sys.owner_faction_id, sys.occupier_faction_id);
 
-            // 2. Insurgency Gravity (change > 0 to >= 0 if non-insurgency systems use -1/null and stage 0 is active)
-            const isInsurgencyTarget = sys.corruption_state != null && sys.corruption_state > 0;
-            if (isInsurgencyTarget) {
-                const victim = getActiveEmpire(sys.owner_faction_id, sys.occupier_faction_id);
-                if (victim === FACTIONS.GALLENTE) {
+            // 1. FW Empire Control (matches EVE Frontlines 26 / 64)
+            // Swap activeEmpire for getCurrentController(...) if you want net uncorrupted (22 / 61)
+            if (activeEmpire === FACTIONS.GALLENTE) data.gallente_systems++;
+            if (activeEmpire === FACTIONS.CALDARI) data.caldari_systems++;
+            if (activeEmpire === FACTIONS.AMARR) data.amarr_systems++;
+            if (activeEmpire === FACTIONS.MINMATAR) data.minmatar_systems++;
+
+            // 2. Stage-5 Corrupted Systems (matches EVE Frontlines 7)
+            if (sys.corruption_state === 5) {
+                if (activeEmpire === FACTIONS.GALLENTE) {
                     data.guristas_corruption++;
                     data.gallente_victims++;
-                } else if (victim === FACTIONS.CALDARI) {
+                } else if (activeEmpire === FACTIONS.CALDARI) {
                     data.guristas_corruption++;
                     data.caldari_victims++;
-                } else if (victim === FACTIONS.AMARR) {
+                } else if (activeEmpire === FACTIONS.AMARR) {
                     data.angel_corruption++;
                     data.amarr_victims++;
-                } else if (victim === FACTIONS.MINMATAR) {
+                } else if (activeEmpire === FACTIONS.MINMATAR) {
                     data.angel_corruption++;
                     data.minmatar_victims++;
                 }
