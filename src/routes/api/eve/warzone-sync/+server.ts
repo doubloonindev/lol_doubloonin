@@ -281,9 +281,9 @@ export async function GET({ request }: RequestEvent) {
 
                 // Map current daily bleed rates for extra context
                 const dailyRate = new Map<number, number>();
-                for (const p of pendingPayouts ?? []) {
-                    dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
-                }
+                for (const p of currentPayouts ?? []) {
+    dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
+}
 
                 const fmt = (val: number) => val.toFixed(2);
                 const rateStr = (factionId: number) => {

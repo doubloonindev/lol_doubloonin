@@ -107,7 +107,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
         supabase
             .schema('eve')
-            .from('pending_faction_payouts')
+            .from('current_faction_payouts') 
             .select('raw_payout, payout_per_system, stolen_amount')
             .eq('faction_id', factionId)
             .maybeSingle(),
