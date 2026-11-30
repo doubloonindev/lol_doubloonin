@@ -273,83 +273,89 @@ let mapData = $derived.by(() => {
                 />
 
                 <g transform="translate(0, 250)">
-                    <text
-                        x="80"
-                        y={-getRadius(mapData.gallente_systems) + 35}
-                        text-anchor="middle"
-                        fill="#00695C"
-                        dominant-baseline="hanging"
-                        class="map-text font-serif font-bold text-[48px] transition-all duration-1000"
-                    >
-                        Gallente
-                    </text>
-                    <text
-                        x="80"
-                        y={-getRadius(mapData.gallente_systems) + 95}
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        dominant-baseline="hanging"
-                        class="map-text font-serif text-[28px] transition-all duration-1000"
-                    >
-                        {mapData.gallente_systems} Controlled
-                    </text>
+                    <a href="/eve/gallente" class="faction-link" aria-label="View Gallente Federation details">
+                        <text
+                            x="80"
+                            y={-getRadius(mapData.gallente_systems) + 35}
+                            text-anchor="middle"
+                            fill="#00695C"
+                            dominant-baseline="hanging"
+                            class="map-text faction-name font-serif font-bold text-[48px] transition-all duration-1000"
+                        >
+                            Gallente
+                        </text>
+                        <text
+                            x="80"
+                            y={-getRadius(mapData.gallente_systems) + 95}
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            dominant-baseline="hanging"
+                            class="map-text font-serif text-[28px] transition-all duration-1000"
+                        >
+                            {mapData.gallente_systems} Controlled
+                        </text>
+                    </a>
                 </g>
 
                 <g transform="translate(0, 650)">
-                    <text
-                        x="80"
-                        y={getRadius(mapData.caldari_systems) - 95}
-                        text-anchor="middle"
-                        fill="#1565C0"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif font-bold text-[48px] transition-all duration-1000"
-                    >
-                        Caldari
-                    </text>
-                    <text
-                        x="80"
-                        y={getRadius(mapData.caldari_systems) - 45}
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif text-[28px] transition-all duration-1000"
-                    >
-                        {mapData.caldari_systems} Controlled
-                    </text>
+                    <a href="/eve/caldari" class="faction-link" aria-label="View Caldari State details">
+                        <text
+                            x="80"
+                            y={getRadius(mapData.caldari_systems) - 95}
+                            text-anchor="middle"
+                            fill="#1565C0"
+                            dominant-baseline="bottom"
+                            class="map-text faction-name font-serif font-bold text-[48px] transition-all duration-1000"
+                        >
+                            Caldari
+                        </text>
+                        <text
+                            x="80"
+                            y={getRadius(mapData.caldari_systems) - 45}
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            dominant-baseline="bottom"
+                            class="map-text font-serif text-[28px] transition-all duration-1000"
+                        >
+                            {mapData.caldari_systems} Controlled
+                        </text>
+                    </a>
                 </g>
 
                 <g transform="translate({guristasPos.x}, {guristasPos.y})">
-                    <text
-                        x="0"
-                        y="-20"
-                        text-anchor="middle"
-                        fill="#864F22"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif font-bold text-[36px] transition-all duration-1000"
-                    >
-                        Guristas
-                    </text>
-                    <text
-                        x="0"
-                        y="10"
-                        text-anchor="middle"
-                        fill="#864F22"
-                        dominant-baseline="top"
-                        class="map-text font-serif text-[24px] transition-all duration-1000"
-                    >
-                        {mapData.guristas_corruption} Corrupted
-                    </text>
-                    <text
-                        x="0"
-                        y="45"
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        opacity="0.9"
-                        dominant-baseline="top"
-                        class="map-text font-serif font-bold text-[24px] transition-all duration-1000"
-                    >
-                        {getStolenDbl(500010)} DBL Stolen
-                    </text>
+                    <a href="/eve/guristas" class="faction-link" aria-label="View Guristas Pirates details">
+                        <text
+                            x="0"
+                            y="-20"
+                            text-anchor="middle"
+                            fill="#864F22"
+                            dominant-baseline="bottom"
+                            class="map-text faction-name font-serif font-bold text-[36px] transition-all duration-1000"
+                        >
+                            Guristas
+                        </text>
+                        <text
+                            x="0"
+                            y="10"
+                            text-anchor="middle"
+                            fill="#864F22"
+                            dominant-baseline="top"
+                            class="map-text font-serif text-[24px] transition-all duration-1000"
+                        >
+                            {mapData.guristas_corruption} Corrupted
+                        </text>
+                        <text
+                            x="0"
+                            y="45"
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            opacity="0.9"
+                            dominant-baseline="top"
+                            class="map-text font-serif font-bold text-[24px] transition-all duration-1000"
+                        >
+                            {getStolenDbl(500010)} DBL Stolen
+                        </text>
+                    </a>
                 </g>
             </svg>
         </div>
@@ -385,83 +391,89 @@ let mapData = $derived.by(() => {
                 />
 
                 <g transform="translate(400, 250)">
-                    <text
-                        x="-80"
-                        y={-getRadius(mapData.minmatar_systems) + 35}
-                        text-anchor="middle"
-                        fill="#C62828"
-                        dominant-baseline="hanging"
-                        class="map-text font-serif font-bold text-[48px] transition-all duration-1000"
-                    >
-                        Minmatar
-                    </text>
-                    <text
-                        x="-80"
-                        y={-getRadius(mapData.minmatar_systems) + 95}
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        dominant-baseline="hanging"
-                        class="map-text font-serif text-[28px] transition-all duration-1000"
-                    >
-                        {mapData.minmatar_systems} Controlled
-                    </text>
+                    <a href="/eve/minmatar" class="faction-link" aria-label="View Minmatar Republic details">
+                        <text
+                            x="-80"
+                            y={-getRadius(mapData.minmatar_systems) + 35}
+                            text-anchor="middle"
+                            fill="#C62828"
+                            dominant-baseline="hanging"
+                            class="map-text faction-name font-serif font-bold text-[48px] transition-all duration-1000"
+                        >
+                            Minmatar
+                        </text>
+                        <text
+                            x="-80"
+                            y={-getRadius(mapData.minmatar_systems) + 95}
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            dominant-baseline="hanging"
+                            class="map-text font-serif text-[28px] transition-all duration-1000"
+                        >
+                            {mapData.minmatar_systems} Controlled
+                        </text>
+                    </a>
                 </g>
 
                 <g transform="translate(400, 650)">
-                    <text
-                        x="-80"
-                        y={getRadius(mapData.amarr_systems) - 95}
-                        text-anchor="middle"
-                        fill="#EF6C00"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif font-bold text-[48px] transition-all duration-1000"
-                    >
-                        Amarr
-                    </text>
-                    <text
-                        x="-80"
-                        y={getRadius(mapData.amarr_systems) - 45}
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif text-[28px] transition-all duration-1000"
-                    >
-                        {mapData.amarr_systems} Controlled
-                    </text>
+                    <a href="/eve/amarr" class="faction-link" aria-label="View Amarr Empire details">
+                        <text
+                            x="-80"
+                            y={getRadius(mapData.amarr_systems) - 95}
+                            text-anchor="middle"
+                            fill="#EF6C00"
+                            dominant-baseline="bottom"
+                            class="map-text faction-name font-serif font-bold text-[48px] transition-all duration-1000"
+                        >
+                            Amarr
+                        </text>
+                        <text
+                            x="-80"
+                            y={getRadius(mapData.amarr_systems) - 45}
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            dominant-baseline="bottom"
+                            class="map-text font-serif text-[28px] transition-all duration-1000"
+                        >
+                            {mapData.amarr_systems} Controlled
+                        </text>
+                    </a>
                 </g>
 
                 <g transform="translate({angelPos.x}, {angelPos.y})">
-                    <text
-                        x="0"
-                        y="-20"
-                        text-anchor="middle"
-                        fill="#616161"
-                        dominant-baseline="bottom"
-                        class="map-text font-serif font-bold text-[36px] transition-all duration-1000"
-                    >
-                        Angel Cartel
-                    </text>
-                    <text
-                        x="0"
-                        y="10"
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        dominant-baseline="top"
-                        class="map-text font-serif text-[24px] transition-all duration-1000"
-                    >
-                        {mapData.angel_corruption} Corrupted
-                    </text>
-                    <text
-                        x="0"
-                        y="45"
-                        text-anchor="middle"
-                        fill="#3E2723"
-                        opacity="0.9"
-                        dominant-baseline="top"
-                        class="map-text font-serif font-bold text-[24px] transition-all duration-1000"
-                    >
-                        {getStolenDbl(500011)} DBL Stolen
-                    </text>
+                    <a href="/eve/angel" class="faction-link" aria-label="View Angel Cartel details">
+                        <text
+                            x="0"
+                            y="-20"
+                            text-anchor="middle"
+                            fill="#616161"
+                            dominant-baseline="bottom"
+                            class="map-text faction-name font-serif font-bold text-[36px] transition-all duration-1000"
+                        >
+                            Angel Cartel
+                        </text>
+                        <text
+                            x="0"
+                            y="10"
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            dominant-baseline="top"
+                            class="map-text font-serif text-[24px] transition-all duration-1000"
+                        >
+                            {mapData.angel_corruption} Corrupted
+                        </text>
+                        <text
+                            x="0"
+                            y="45"
+                            text-anchor="middle"
+                            fill="#3E2723"
+                            opacity="0.9"
+                            dominant-baseline="top"
+                            class="map-text font-serif font-bold text-[24px] transition-all duration-1000"
+                        >
+                            {getStolenDbl(500011)} DBL Stolen
+                        </text>
+                    </a>
                 </g>
             </svg>
         </div>
@@ -481,5 +493,16 @@ let mapData = $derived.by(() => {
         stroke-width: 12px;
         stroke-linejoin: round;
         font-family: serif;
+    }
+    .faction-link {
+        cursor: pointer;
+    }
+    .faction-link:focus-visible {
+        outline: none;
+    }
+    .faction-link:hover .faction-name,
+    .faction-link:focus-visible .faction-name {
+        stroke: #ffffff;
+        filter: brightness(1.2) drop-shadow(0 0 10px rgba(252, 244, 224, 0.9));
     }
 </style>

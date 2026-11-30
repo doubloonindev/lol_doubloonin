@@ -17,6 +17,15 @@
         500011: '#f97316'  // Angel Cartel
     };
 
+    let pirateEscrow = $derived.by(() => {
+        const id = Number(data.faction.id);
+        if (id !== 500010 && id !== 500011) return null;
+
+        return (data.activeEscrows ?? [])
+            .filter((e: any) => Number(e.pirate_faction_id) === id)
+            .reduce((sum: number, e: any) => sum + Number(e.accumulated_dbln ?? 0), 0);
+    });
+
     let asset = $derived({
         id: data.faction.id,
         game: 'eve' as const,
@@ -42,6 +51,7 @@
             faction={data.faction}
             payout={data.latestPayout}
             stolenAmount={data.pendingPayout?.stolen_amount}
+            escrowAmount={pirateEscrow}
         />
     {/snippet}
 </AssetDetailsTemplate>

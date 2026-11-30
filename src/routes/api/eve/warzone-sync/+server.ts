@@ -246,18 +246,18 @@ export async function GET({ request }: RequestEvent) {
 
         if (webhookUrl) {
             try {
-                const [{ data: activeEscrows, error: escrowFetchErr }, { data: pendingPayouts, error: pendingFetchErr }] =
-                    await Promise.all([
-                        supabase
-                            .schema('eve')
-                            .from('campaign_escrows')
-                            .select('campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
-                            .eq('status', 'ACTIVE'),
-                        supabase
-                            .schema('eve')
-                            .from('pending_faction_payouts')
-                            .select('faction_id, stolen_amount')
-                    ]);
+                const [{ data: activeEscrows, error: escrowFetchErr }, { data: currentPayouts, error: pendingFetchErr }] =
+    await Promise.all([
+        supabase
+            .schema('eve')
+            .from('campaign_escrows')
+            .select('campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
+            .eq('status', 'ACTIVE'),
+        supabase
+            .schema('eve')
+            .from('current_faction_payouts') // <-- was 'pending_faction_payouts'
+            .select('faction_id, stolen_amount')
+    ]);
 
                 if (escrowFetchErr) throw escrowFetchErr;
                 if (pendingFetchErr) throw pendingFetchErr;

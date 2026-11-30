@@ -8,11 +8,13 @@
     let {
         faction,
         payout = null,
-        stolenAmount = 0
+        stolenAmount = 0,
+        escrowAmount = null
     }: {
         faction: Faction;
         payout?: number | null;
         stolenAmount?: number | null;
+        escrowAmount?: number | null;
     } = $props();
 
     // Falls back to CCP's Image Server (NPC factions use the /corporations/ path)
@@ -20,11 +22,24 @@
         faction.icon ?? `https://images.evetech.net/corporations/${faction.id}/logo?size=256`
     );
 
-    let formattedPayout = $derived(
-        payout === null || payout === undefined
-            ? 'Pending'
-            : `${payout > 0 ? '+' : ''}${Number(payout).toFixed(2)} DBL Payout`
-    );
+    let isPirate = $derived(escrowAmount !== null && escrowAmount !== undefined);
+
+   let displayValue = $derived.by(() => {
+        const raw = isPirate ? escrowAmount : payout;
+        if (raw == null) return null;
+        const rounded = Math.round(Number(raw));
+        return rounded === 0 ? 0 : rounded; // normalizes -0 to 0
+    });
+
+    let formattedPayout = $derived.by(() => {
+        if (displayValue === null) return 'Pending';
+        const sign = displayValue > 0 ? '+' : '';
+        const suffix = isPirate ? 'DBL Stolen / Share' : 'DBL Payout';
+        return `${sign}${displayValue.toLocaleString('en-US')} ${suffix}`;
+    });
+
+    let isPositive = $derived(displayValue !== null && displayValue > 0);
+    let isNegative = $derived(!isPirate && displayValue !== null && displayValue < 0);
 
     let bleed = $derived(Number(stolenAmount ?? 0));
 </script>
@@ -34,11 +49,7 @@
     <div>
         <h1>{faction.name}</h1>
         <div class="payout-row">
-            <p
-                class="payout-tag"
-                class:positive={payout !== null && payout > 0}
-                class:negative={payout !== null && payout < 0}
-            >
+            <p class="payout-tag" class:positive={isPositive} class:negative={isNegative}>
                 {formattedPayout}
             </p>
 
