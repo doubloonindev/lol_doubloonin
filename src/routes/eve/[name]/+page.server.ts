@@ -62,8 +62,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     }
 
     const factionId = meta.id;
+    const isPirate = factionId === 500010 || factionId === 500011;
 
-    // Resolve current user session from hooks.server.ts
     const { session, user } = locals.safeGetSession
         ? await locals.safeGetSession()
         : { session: null, user: null };
@@ -74,8 +74,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         payoutHistoryRes,
         assetRes,
         priceHistoryRes,
-        pendingPayoutRes,
-        activeEscrowRes
+        currentPayoutRes,
+        activeEscrowRes,
+        recentCampaignsRes
     ] = await Promise.all([
         supabase
             .schema('eve')
@@ -90,25 +91,24 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             .eq('faction_id', factionId)
             .order('recorded_at', { ascending: true }),
 
-        // Verify your public market_assets column names (e.g., asset_id vs id, current_price vs price)
         supabase
             .from('market_assets')
-            .select('id, current_price')
-            .eq('id', factionId)
+            .select('asset_id, current_price')
+            .eq('category', 'eve_faction')
+            .eq('external_id', String(factionId))
             .maybeSingle(),
 
-        // Verify your price history table & column names
         supabase
-            .schema('eve')
-            .from('faction_price_history')
+            .from('price_history')
             .select('recorded_at, price')
-            .eq('faction_id', factionId)
+            .eq('game_namespace', 'eve_faction')
+            .eq('asset_id', String(factionId))
             .order('recorded_at', { ascending: true }),
 
         supabase
             .schema('eve')
-            .from('current_faction_payouts') 
-            .select('raw_payout, payout_per_system, stolen_amount')
+            .from('current_faction_payouts')
+            .select('faction_type, payout_mode, daily_payout, raw_payout, payout_per_system, stolen_amount, escrow_pot')
             .eq('faction_id', factionId)
             .maybeSingle(),
 
@@ -116,13 +116,32 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             .schema('eve')
             .from('campaign_escrows')
             .select('*')
-            .eq('status', 'ACTIVE')
+            .eq('status', 'ACTIVE'),
+
+        isPirate
+            ? supabase
+                  .schema('eve')
+                  .from('campaign_escrows')
+                  .select(
+                      'campaign_id, pirate_faction_id, fob_system_name, status, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, created_at'
+                  )
+                  .eq('pirate_faction_id', factionId)
+                  .in('status', ['PIRATE_VICTORY', 'ANTI_PIRATE_VICTORY', 'NO_WINNER'])
+                  .order('created_at', { ascending: false })
+                  .limit(3)
+            : Promise.resolve({ data: [], error: null })
     ]);
 
     if (systemsRes.error) {
         console.error('Database error loading warzone_systems:', systemsRes.error);
         throw error(500, 'Failed to load faction data');
     }
+
+    if (assetRes.error) console.error('Error loading market_assets:', assetRes.error);
+    if (currentPayoutRes.error) console.error('Error loading current_faction_payouts:', currentPayoutRes.error);
+    if (recentCampaignsRes.error) console.error('Error loading recent campaigns:', recentCampaignsRes.error);
+
+    const marketAssetId = assetRes.data?.asset_id ?? null;
 
     // 2. Fetch logged-in user's wallet balance and shares owned for this faction
     let balance = 0;
@@ -133,17 +152,21 @@ export const load: PageServerLoad = async ({ params, locals }) => {
             supabase
                 .from('user_wallets')
                 .select('balance')
-                .eq('user_id', user.id)
+                .eq('id', user.id)
                 .maybeSingle(),
 
-            // Verify your portfolio / positions table & column names
-            supabase
-                .from('user_portfolios')
-                .select('shares')
-                .eq('user_id', user.id)
-                .eq('asset_id', factionId)
-                .maybeSingle()
+            marketAssetId !== null
+                ? supabase
+                      .from('user_holdings')
+                      .select('shares')
+                      .eq('user_id', user.id)
+                      .eq('asset_id', marketAssetId)
+                      .maybeSingle()
+                : Promise.resolve({ data: null, error: null })
         ]);
+
+        if (walletRes.error) console.error('Error loading user_wallets:', walletRes.error);
+        if (positionRes.error) console.error('Error loading user_holdings:', positionRes.error);
 
         balance = Number(walletRes.data?.balance ?? 0);
         sharesOwned = Number(positionRes.data?.shares ?? 0);
@@ -151,20 +174,25 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
     const payoutHistory: DataPoint[] = payoutHistoryRes.data ?? [];
     const priceHistory: DataPoint[] = priceHistoryRes.data ?? [];
+    const currentPayout = currentPayoutRes.data ?? null;
+
+    // Single source of truth from eve.current_faction_payouts
     const latestPayout =
-        payoutHistory.length > 0 ? Number(payoutHistory[payoutHistory.length - 1].payout) : null;
+        currentPayout?.payout_mode === 'DAILY' ? Number(currentPayout.daily_payout) : null;
 
     return {
-        // Existing EVE-specific fields
         factionId,
+        isPirate,
         systems: systemsRes.data ?? [],
         latestPayout,
-        pendingPayout: pendingPayoutRes.data ?? null,
+        currentPayout,
+        pendingPayout: currentPayout, // kept for backward compatibility with +page.svelte
         activeEscrows: activeEscrowRes.data ?? [],
+        recentCampaigns: recentCampaignsRes.data ?? [],
 
-        // Normalized fields for AssetDetailsTemplate
         faction: {
             id: factionId,
+            assetId: marketAssetId,
             name: meta.name,
             splash: meta.splash,
             price: Number(assetRes.data?.current_price ?? 0),
@@ -201,7 +229,6 @@ export const actions: Actions = {
 
         const isBuy = actionType === 'buy';
 
-        // Match these RPC parameter names and return keys to your existing LoL trade_asset call
         const { data: tradeResult, error: tradeError } = await locals.supabase.rpc('trade_asset', {
             p_asset_id: assetId,
             p_shares: shares,

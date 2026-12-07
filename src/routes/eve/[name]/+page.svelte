@@ -1,9 +1,9 @@
-<!-- src/routes/eve/[slug]/+page.svelte -->
+<!-- src/routes/eve/[name]/+page.svelte -->
 <script lang="ts">
     import type { PageData, ActionData } from './$types';
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
     import FactionHeader from '$lib/features/eve/details/FactionHeader.svelte';
-    // import WarzoneBreakdown from '$lib/features/eve/details/WarzoneBreakdown.svelte';
+    import PirateCampaignHistory from '$lib/features/eve/details/PirateCampaignHistory.svelte';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -17,17 +17,12 @@
         500011: '#f97316'  // Angel Cartel
     };
 
-    let pirateEscrow = $derived.by(() => {
-        const id = Number(data.faction.id);
-        if (id !== 500010 && id !== 500011) return null;
-
-        return (data.activeEscrows ?? [])
-            .filter((e: any) => Number(e.pirate_faction_id) === id)
-            .reduce((sum: number, e: any) => sum + Number(e.accumulated_dbln ?? 0), 0);
-    });
+    let pirateEscrow = $derived(
+        data.isPirate ? Number(data.currentPayout?.escrow_pot ?? 0) : null
+    );
 
     let asset = $derived({
-        id: data.faction.id,
+        id: data.faction.assetId ?? data.faction.id, // UUID from market_assets for TradeTerminal
         game: 'eve' as const,
         name: data.faction.name,
         splashUrl: data.faction.splash,
@@ -46,12 +41,21 @@
     backLabel="← Back to EVE Market"
     chartTitle="Faction Market History"
 >
-{#snippet header()}
+    {#snippet header()}
         <FactionHeader
             faction={data.faction}
             payout={data.latestPayout}
-            stolenAmount={data.pendingPayout?.stolen_amount}
+            stolenAmount={data.currentPayout?.stolen_amount}
             escrowAmount={pirateEscrow}
         />
+    {/snippet}
+
+    {#snippet belowTerminal()}
+        {#if data.isPirate}
+            <PirateCampaignHistory
+                factionId={data.factionId}
+                campaigns={data.recentCampaigns}
+            />
+        {/if}
     {/snippet}
 </AssetDetailsTemplate>

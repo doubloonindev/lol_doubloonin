@@ -120,6 +120,8 @@ export async function GET({ request }: RequestEvent) {
                     campaign_id: campaign.campaignId,
                     pirate_faction_id: campaign.pirateFactionId,
                     status: campaign.state,
+                    fob_system_name: campaign.originSolarSystem?.name ?? null,
+                    fob_system_id: campaign.originSolarSystem?.id ?? null,
                     created_at: campaign.startDateTime,
                     updated_at: new Date().toISOString(),
                     victim_breakdown: victimBreakdown

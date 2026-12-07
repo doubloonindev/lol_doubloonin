@@ -3,6 +3,7 @@ import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const TRADABLE_CATEGORIES = ['lol_champion', 'eve_faction'];
 
 // Helper function to send Discord alerts
 async function sendDiscordLog(title: string, description: string, color: number) {
@@ -16,14 +17,14 @@ async function sendDiscordLog(title: string, description: string, color: number)
             })
         });
     } catch (e) {
-        console.error("Failed to send Discord webhook:", e);
+        console.error('Failed to send Discord webhook:', e);
     }
 }
 
 export async function GET({ request }: RequestEvent) {
     console.log('🤖 --- BOT TRADE PIPELINE INITIATED ---');
     const authHeader = request.headers.get('Authorization');
-    
+
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
         console.error('❌ CRON Auth Failed: Invalid Secret');
         return json({ error: 'Unauthorized' }, { status: 401 });
@@ -51,20 +52,24 @@ export async function GET({ request }: RequestEvent) {
 
         if (walletError || !wallet) throw new Error('Failed to fetch bot wallet balance.');
         console.log(`🏦 Current Balance: ${wallet.balance}`);
-        
-        const availableFunds = wallet.balance - 100; 
+
+        const availableFunds = wallet.balance - 100;
         if (availableFunds <= 0) {
             console.log('💤 Skipping trade: Insufficient funds above reserve.');
-            await sendDiscordLog("💤 Bot Trade Skipped", `Insufficient funds. Balance: **${wallet.balance}** (Reserve: 100)`, 10197915);
+            await sendDiscordLog(
+                '💤 Bot Trade Skipped',
+                `Insufficient funds. Balance: **${wallet.balance}** (Reserve: 100)`,
+                10197915
+            );
             return json({ success: true, message: 'Bot has insufficient funds.' });
         }
 
-        // 3. Scan Market
+        // 3. Scan Market (LoL + EVE)
         console.log('📊 Scanning market assets for best yield...');
         const { data: assets, error: assetError } = await supabase
             .from('market_assets')
-            .select('asset_id, name, current_price, payout_rate_per_second')
-            .eq('category', 'lol_champion')
+            .select('asset_id, category, name, current_price, payout_rate_per_second')
+            .in('category', TRADABLE_CATEGORIES)
             .gt('current_price', 0);
 
         if (assetError || !assets || assets.length === 0) {
@@ -72,25 +77,27 @@ export async function GET({ request }: RequestEvent) {
         }
 
         let bestAsset = assets[0];
-        let bestRatio = -1;
+        let bestRatio = -Infinity;
 
         for (const asset of assets) {
             const dailyPayout = (asset.payout_rate_per_second || 0) * 86400;
             const ratio = dailyPayout / (asset.current_price || 1);
-            
+
             if (ratio > bestRatio) {
                 bestRatio = ratio;
                 bestAsset = asset;
             }
         }
-        
-        console.log(`🎯 Target Locked: ${bestAsset.name} at ${bestAsset.current_price} (Ratio:${bestRatio.toFixed(4)})`);
+
+        console.log(
+            `🎯 Target Locked: [${bestAsset.category}] ${bestAsset.name} at ${bestAsset.current_price} (Ratio: ${bestRatio.toFixed(4)})`
+        );
 
         const sharesToBuy = 1;
 
-        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of${bestAsset.name}...`);
+        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of ${bestAsset.name}...`);
 
-        const { data: tradeResult, error: tradeError } = await supabase.rpc('trade_asset', {
+        const { error: tradeError } = await supabase.rpc('trade_asset', {
             p_asset_id: bestAsset.asset_id,
             p_is_buy: true,
             p_shares: sharesToBuy
@@ -99,11 +106,11 @@ export async function GET({ request }: RequestEvent) {
         if (tradeError) throw new Error(`Trade RPC Failed: ${tradeError.message}`);
 
         console.log('✅ Trade executed successfully!');
-        
+
         const totalCost = sharesToBuy * (bestAsset.current_price || 1);
         await sendDiscordLog(
-            "🤖 Bot Trade Executed", 
-            `**Action:** Bought ${sharesToBuy}x${bestAsset.name}\n**Cost:** ${totalCost} (${bestAsset.current_price}/share)\n**Yield Ratio:** ${bestRatio.toFixed(4)}`, 
+            '🤖 Bot Trade Executed',
+            `**Action:** Bought ${sharesToBuy}x ${bestAsset.name} (\`${bestAsset.category}\`)\n**Cost:** ${totalCost} (${bestAsset.current_price}/share)\n**Yield Ratio:** ${bestRatio.toFixed(4)}`,
             5763719
         );
 
@@ -111,10 +118,9 @@ export async function GET({ request }: RequestEvent) {
             success: true,
             message: 'Bot trade executed successfully'
         });
-
     } catch (error: any) {
         console.error('❌ Bot trader pipeline crashed:', error);
-        await sendDiscordLog("❌ Bot Trade Pipeline Failed", `**Error:** \`${error.message}\``, 15158332);
+        await sendDiscordLog('❌ Bot Trade Pipeline Failed', `**Error:** \`${error.message}\``, 15158332);
         return json({ error: 'Bot trader failed', details: error.message }, { status: 500 });
     }
 }
