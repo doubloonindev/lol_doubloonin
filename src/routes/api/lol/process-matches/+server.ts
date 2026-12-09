@@ -4,12 +4,10 @@ import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { fetchRiot } from '../api-utils';
 import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
-    throw new Error('Missing Supabase environment variables in .env');
-}
-
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
+type MatchParticipantInsert = Database['lol']['Tables']['match_participant_stats']['Insert'];
+type MatchBanInsert = Database['lol']['Tables']['match_bans']['Insert'];
 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
@@ -18,35 +16,51 @@ export async function GET({ request }: RequestEvent) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
         const startTime = performance.now();
-        console.log("⚙️ Starting match processing queue...");
+        console.log('⚙️ Starting match processing queue...');
 
-        const targetRegions = ['americas', 'europe', 'asia'];
+        const targetRegions = ['americas', 'europe', 'asia'] as const;
 
-        // 🌟 1. Count the backlog for EACH region concurrently
+        // 1. Count the backlog for EACH region concurrently
         const regionCounts: Record<string, number> = { americas: 0, europe: 0, asia: 0 };
         let activeRegions = 0;
         let totalCount = 0;
 
-        await Promise.all(targetRegions.map(async (region) => {
-            const { count } = await supabase
-                .schema('lol')
-                .from('matches')
-                .select('*', { count: 'exact', head: true })
-                .eq('processed', false)
-                .eq('region', region);
+        await Promise.all(
+            targetRegions.map(async (region) => {
+                const { count } = await supabase
+                    .schema('lol')
+                    .from('matches')
+                    .select('*', { count: 'exact', head: true })
+                    .eq('processed', false)
+                    .eq('region', region);
 
-            const c = count || 0;
-            regionCounts[region] = c;
-            totalCount += c;
-            if (c > 0) activeRegions++;
-        }));
+                const c = count || 0;
+                regionCounts[region] = c;
+                totalCount += c;
+                if (c > 0) activeRegions++;
+            })
+        );
 
-        console.log(`📊 Queue Status -> Americas: ${regionCounts.americas} | Europe: ${regionCounts.europe} | Asia: ${regionCounts.asia}`);
+        console.log(
+            `📊 Queue Status -> Americas: ${regionCounts.americas} | Europe: ${regionCounts.europe} | Asia: ${regionCounts.asia}`
+        );
 
         if (totalCount === 0) {
-            console.log("✅ No unprocessed matches found in the queue for any region.");
+            console.log('✅ No unprocessed matches found in the queue for any region.');
             return json({ success: true, message: 'Queue is empty.' });
         }
 
@@ -54,8 +68,8 @@ export async function GET({ request }: RequestEvent) {
 
         console.log(`⚖️ Allocating ${matchesPerRegion} fetch slots to ${activeRegions} active region(s).`);
 
-        // 3. Fetch the matches per region
-        const regionQueries = targetRegions.map(region => {
+        // 2. Fetch the unprocessed matches per region
+        const regionQueries = targetRegions.map((region) => {
             if (regionCounts[region] === 0) return Promise.resolve({ data: [], error: null });
 
             return supabase
@@ -74,14 +88,14 @@ export async function GET({ request }: RequestEvent) {
             if (result.error) throw result.error;
         }
 
-        const unprocessedMatches = queryResults.flatMap(result => result.data || []);
+        const unprocessedMatches = queryResults.flatMap((result) => result.data || []);
         console.log(`Processing ${unprocessedMatches.length} matches...`);
 
-        const participantStatsToInsert: any[] = [];
-        const matchBansToInsert: any[] = [];
+        const participantStatsToInsert: MatchParticipantInsert[] = [];
+        const matchBansToInsert: MatchBanInsert[] = [];
         const successfullyProcessedMatchIds: string[] = [];
 
-        // Fetch full match details from Riot concurrently
+        // 3. Fetch full match details from Riot concurrently
         const matchPromises = unprocessedMatches.map(async (matchRow) => {
             const endpoint = `https://${matchRow.region}.api.riotgames.com/lol/match/v5/matches/${matchRow.match_id}`;
             const matchData = await fetchRiot(endpoint);
@@ -94,29 +108,28 @@ export async function GET({ request }: RequestEvent) {
                 throw new Error(`Missing participants or teams data for match ${matchRow.match_id}`);
             }
 
-            for (const p of participants) {
-                participantStatsToInsert.push({
-                    match_id: matchRow.match_id,
-                    puuid: p.puuid,
-                    riot_id: `${p.riotIdGameName || p.summonerName}#${p.riotIdTagline || 'NA1'}`,
-                    champion_id: p.championId,
-                    champion_name: p.championName,
-                    win: p.win,
-                    kills: p.kills,
-                    deaths: p.deaths,
-                    assists: p.assists,
-                    damage_dealt: p.totalDamageDealtToChampions,
-                    gold_earned: p.goldEarned,
-                    vision_score: p.visionScore,
-                    game_start_timestamp: gameStart
-                });
-            }
+            const matchParticipants: MatchParticipantInsert[] = participants.map((p: any) => ({
+                match_id: matchRow.match_id,
+                puuid: p.puuid,
+                riot_id: `${p.riotIdGameName || p.summonerName}#${p.riotIdTagline || 'NA1'}`,
+                champion_id: p.championId,
+                champion_name: p.championName,
+                win: p.win,
+                kills: p.kills,
+                deaths: p.deaths,
+                assists: p.assists,
+                damage_dealt: p.totalDamageDealtToChampions,
+                gold_earned: p.goldEarned,
+                vision_score: p.visionScore,
+                game_start_timestamp: gameStart
+            }));
 
+            const matchBans: MatchBanInsert[] = [];
             for (const team of teams) {
                 if (team.bans) {
                     for (const ban of team.bans) {
                         if (ban.championId !== -1) {
-                            matchBansToInsert.push({
+                            matchBans.push({
                                 match_id: matchRow.match_id,
                                 team_id: team.teamId,
                                 champion_id: ban.championId
@@ -126,6 +139,8 @@ export async function GET({ request }: RequestEvent) {
                 }
             }
 
+            participantStatsToInsert.push(...matchParticipants);
+            matchBansToInsert.push(...matchBans);
             successfullyProcessedMatchIds.push(matchRow.match_id);
         });
 
@@ -138,7 +153,7 @@ export async function GET({ request }: RequestEvent) {
         });
 
         if (successfullyProcessedMatchIds.length === 0) {
-            throw new Error("All Riot API requests failed in this batch.");
+            throw new Error('All Riot API requests failed in this batch.');
         }
 
         if (participantStatsToInsert.length > 0) {
@@ -169,61 +184,56 @@ export async function GET({ request }: RequestEvent) {
             if (updateError) throw updateError;
         }
 
-        const endTime = performance.now();
-        const executionTimeMs = Math.round(endTime - startTime);
+        const executionTimeMs = Math.round(performance.now() - startTime);
 
-        console.log(`⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`);
+        console.log(
+            `⏱️ Processed ${successfullyProcessedMatchIds.length} matches, inserted ${participantStatsToInsert.length} participants, and ${matchBansToInsert.length} bans in ${executionTimeMs}ms`
+        );
 
-        // Calculate exact remaining counts per region for Discord
+        // 4. Calculate exact remaining counts per region for Discord
+        const processedSet = new Set(successfullyProcessedMatchIds);
         const processedByRegion: Record<string, number> = { americas: 0, europe: 0, asia: 0 };
 
-        unprocessedMatches.forEach(match => {
-            if (successfullyProcessedMatchIds.includes(match.match_id)) {
+        for (const match of unprocessedMatches) {
+            if (match.region && processedSet.has(match.match_id)) {
                 processedByRegion[match.region] = (processedByRegion[match.region] || 0) + 1;
             }
-        });
+        }
 
         const remainAmericas = Math.max(0, regionCounts.americas - processedByRegion.americas);
         const remainEurope = Math.max(0, regionCounts.europe - processedByRegion.europe);
         const remainAsia = Math.max(0, regionCounts.asia - processedByRegion.asia);
         const remainTotal = remainAmericas + remainEurope + remainAsia;
 
-        if (env.DISCORD_WEBHOOK_URL) {
-            try {
-                await fetch(env.DISCORD_WEBHOOK_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        embeds: [{
-                            title: totalCount > 50 ? "🔥 Heavy Backlog Processing Surge" : "🚀 Matches Processed Successfully",
-                            color: totalCount > 50 ? 15158332 : 5763719,
-                            fields: [
-                                { name: "Matches Processed", value: `${successfullyProcessedMatchIds.length}`, inline: true },
-                                { name: "Execution Time", value: `${executionTimeMs} ms`, inline: true },
-                                { name: "Total Remaining", value: `${remainTotal}`, inline: false },
-                                { name: "🌎 Americas", value: `${remainAmericas} in queue`, inline: true },
-                                { name: "🌍 Europe", value: `${remainEurope} in queue`, inline: true },
-                                { name: "🌏 Asia", value: `${remainAsia} in queue`, inline: true }
-                            ],
-                            timestamp: new Date().toISOString()
-                        }]
-                    })
-                });
-            } catch (discordError) {
-                console.error("⚠️ Failed to send Discord webhook:", discordError);
-            }
-        }
+        await sendDiscordAlert({
+            channel: 'lol',
+            title: totalCount > 50 ? '🔥 Heavy Backlog Processing Surge' : '🚀 Matches Processed Successfully',
+            color: totalCount > 50 ? DISCORD_COLORS.CRIMSON : DISCORD_COLORS.SUCCESS,
+            fields: [
+                { name: 'Matches Processed', value: `${successfullyProcessedMatchIds.length}`, inline: true },
+                { name: 'Execution Time', value: `${executionTimeMs} ms`, inline: true },
+                { name: 'Total Remaining', value: `${remainTotal}`, inline: false },
+                { name: '🌎 Americas', value: `${remainAmericas} in queue`, inline: true },
+                { name: '🌍 Europe', value: `${remainEurope} in queue`, inline: true },
+                { name: '🌏 Asia', value: `${remainAsia} in queue`, inline: true }
+            ]
+        });
 
         return json({
             success: true,
             message: `Processed ${successfullyProcessedMatchIds.length} matches`,
             participantsInserted: participantStatsToInsert.length,
             bansInserted: matchBansToInsert.length,
-            executionTimeMs: executionTimeMs
+            executionTimeMs
         });
-
     } catch (error: any) {
-        console.error("Match processing failed:", error.message);
+        console.error('Match processing failed:', error.message);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ LoL Match Processing Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Processing failed', details: error.message }, { status: 500 });
     }
 }

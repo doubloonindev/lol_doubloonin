@@ -1,26 +1,22 @@
+// src/routes/api/lol/pro-stats/+server.ts
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getActiveTournaments } from '../tournaments';
 import { authenticateFandom } from '../api-utils';
 import type { Database } from '$lib/models/database.types';
-
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
-    throw new Error('Missing Supabase environment variables in .env');
-}
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
 type ProParticipantInsert = Database['lol']['Tables']['pro_match_participants']['Insert'];
 
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
-
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function extractCookies(response: Response): string {
-    return response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-}
-
-async function fetchParticipantsOnly(tournamentName: string, authCookieString: string): Promise<{ raw: number; unique: number }> {
-    let resultStats = { raw: 0, unique: 0 };
+async function fetchParticipantsOnly(
+    supabase: SupabaseClient<Database>,
+    tournamentName: string,
+    authCookieString: string
+): Promise<{ raw: number; unique: number }> {
+    const resultStats = { raw: 0, unique: 0 };
 
     try {
         console.log(`\n👤 Fetching detailed participant data for ${tournamentName}...`);
@@ -40,7 +36,7 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
             limit: '500'
         };
 
-        playersUrl.search = new URLSearchParams(params as any).toString();
+        playersUrl.search = new URLSearchParams(params).toString();
 
         let retries = 3;
         let delayMs = 10000;
@@ -49,7 +45,7 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
             const playersRes = await fetch(playersUrl.toString(), {
                 headers: {
                     'User-Agent': `RuneterraMarketApp_Dev_${Date.now()}/1.0`,
-                    'Cookie': authCookieString
+                    Cookie: authCookieString
                 }
             });
 
@@ -75,29 +71,31 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
             }
 
             if (!playersData.cargoquery || playersData.cargoquery.length === 0) {
-                console.log(`No player records found for ${tournamentName} since${dateString} UTC.`);
+                console.log(`No player records found for ${tournamentName} since ${dateString} UTC.`);
                 return resultStats;
             }
 
             resultStats.raw = playersData.cargoquery.length;
 
-            const formattedParticipants: ProParticipantInsert[] = playersData.cargoquery.map((item: any) => {
-                const p = item.title;
-                return {
-                    match_time: String(p['DateTime UTC'] ?? '').replace(' ', 'T') + 'Z',
-                    tournament: String(p.Tournament || tournamentName),
-                    team: String(p.Team ?? ''),
-                    link: String(p.Link ?? ''),
-                    champion: String(p.Champion ?? ''),
-                    role: String(p.Role ?? ''),
-                    kills: parseInt(p.Kills) || 0,
-                    deaths: parseInt(p.Deaths) || 0,
-                    assists: parseInt(p.Assists) || 0,
-                    cs: parseInt(p.CS) || 0,
-                    damage_to_champions: parseInt(p.DamageToChampions) || 0,
-                    player_win: p.PlayerWin === 'Yes'
-                };
-            });
+            const formattedParticipants: ProParticipantInsert[] = playersData.cargoquery
+                .filter((item: any) => Boolean(item.title?.['DateTime UTC'] && item.title?.Link))
+                .map((item: any) => {
+                    const p = item.title;
+                    return {
+                        match_time: String(p['DateTime UTC']).trim().replace(' ', 'T') + 'Z',
+                        tournament: String(p.Tournament || tournamentName),
+                        team: String(p.Team ?? ''),
+                        link: String(p.Link ?? ''),
+                        champion: String(p.Champion ?? ''),
+                        role: String(p.Role ?? ''),
+                        kills: parseInt(p.Kills) || 0,
+                        deaths: parseInt(p.Deaths) || 0,
+                        assists: parseInt(p.Assists) || 0,
+                        cs: parseInt(p.CS) || 0,
+                        damage_to_champions: parseInt(p.DamageToChampions) || 0,
+                        player_win: p.PlayerWin === 'Yes'
+                    };
+                });
 
             const uniqueParticipants = Array.from(
                 new Map(formattedParticipants.map((p) => [`${p.match_time}_${p.link}`, p])).values()
@@ -124,7 +122,21 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
 
 export async function GET({ request, url }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
-    if (authHeader !== `Bearer ${env.CRON_SECRET}`) return json({ error: 'Unauthorized' }, { status: 401 });
+    if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+        return json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
 
     const startTime = performance.now();
 
@@ -145,37 +157,21 @@ export async function GET({ request, url }: RequestEvent) {
         }
 
         const authCookie = await authenticateFandom();
-        const fetchStats = await fetchParticipantsOnly(targetTournament, authCookie);
+        const fetchStats = await fetchParticipantsOnly(supabase, targetTournament, authCookie);
 
-        const endTime = performance.now();
-        const executionTimeMs = Math.round(endTime - startTime);
+        const executionTimeMs = Math.round(performance.now() - startTime);
 
-        if (env.DISCORD_WEBHOOK_URL) {
-            try {
-                const embedColor = fetchStats.unique > 0 ? 5763719 : 10197915;
-                const embedTitle = fetchStats.unique > 0 ? '👤 Pro Player Stats Synced' : '💤 No New Pro Stats Found';
-
-                await fetch(env.DISCORD_WEBHOOK_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        embeds: [{
-                            title: embedTitle,
-                            color: embedColor,
-                            fields: [
-                                { name: 'Tournament', value: `${targetTournament}`, inline: false },
-                                { name: 'Raw Records Fetched', value: `${fetchStats.raw}`, inline: true },
-                                { name: 'Unique Records Upserted', value: `${fetchStats.unique}`, inline: true },
-                                { name: 'Execution Time', value: `${executionTimeMs} ms`, inline: true }
-                            ],
-                            timestamp: new Date().toISOString()
-                        }]
-                    })
-                });
-            } catch (discordError) {
-                console.error('⚠️ Failed to send Discord webhook:', discordError);
-            }
-        }
+        await sendDiscordAlert({
+            channel: 'lol',
+            title: fetchStats.unique > 0 ? '👤 Pro Player Stats Synced' : '💤 No New Pro Stats Found',
+            color: fetchStats.unique > 0 ? DISCORD_COLORS.SUCCESS : DISCORD_COLORS.NEUTRAL,
+            fields: [
+                { name: 'Tournament', value: targetTournament, inline: false },
+                { name: 'Raw Records Fetched', value: `${fetchStats.raw}`, inline: true },
+                { name: 'Unique Records Upserted', value: `${fetchStats.unique}`, inline: true },
+                { name: 'Execution Time', value: `${executionTimeMs} ms`, inline: true }
+            ]
+        });
 
         return json({
             success: true,
@@ -184,20 +180,14 @@ export async function GET({ request, url }: RequestEvent) {
             executionTimeMs
         });
     } catch (error: any) {
-        if (env.DISCORD_WEBHOOK_URL) {
-            await fetch(env.DISCORD_WEBHOOK_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    embeds: [{
-                        title: '❌ Pro Player Stats Sync FAILED',
-                        color: 15158332,
-                        description: `**Error:** \`${error.message}\``,
-                        timestamp: new Date().toISOString()
-                    }]
-                })
-            }).catch((e) => console.error('Discord error fallback failed', e));
-        }
+        console.error('Pro player stats pipeline crashed:', error);
+
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ Pro Player Stats Sync FAILED',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
 
         return json({ error: 'Pipeline failed', details: error.message }, { status: 500 });
     }

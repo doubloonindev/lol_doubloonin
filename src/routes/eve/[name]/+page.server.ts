@@ -177,11 +177,17 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
         sharesOwned = Number(positionRes.data?.shares ?? 0);
     }
 
-    const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
+const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
         .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null);
 
     const priceHistory: DataPoint[] = (priceHistoryRes.data ?? [])
         .filter((row): row is { recorded_at: string; price: number } => row.recorded_at !== null);
+
+    const recentCampaigns = (recentCampaignsRes.data ?? []).map((campaign) => ({
+        ...campaign,
+        created_at: campaign.created_at ?? ''
+    }));
+
     const currentPayout = currentPayoutRes.data ?? null;
 
     // Single source of truth from eve.current_faction_payouts
@@ -194,9 +200,9 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
         systems: systemsRes.data ?? [],
         latestPayout,
         currentPayout,
-        pendingPayout: currentPayout, // kept for backward compatibility with +page.svelte
+        pendingPayout: currentPayout,
         activeEscrows: activeEscrowRes.data ?? [],
-        recentCampaigns: recentCampaignsRes.data ?? [],
+        recentCampaigns,
 
         faction: {
             id: factionId,
