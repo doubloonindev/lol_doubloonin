@@ -3,31 +3,54 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
-    throw new Error('Missing Supabase environment variables in .env');
+type WarzoneSystemInsert = Database['eve']['Tables']['warzone_systems']['Insert'];
+
+interface RawSystemCoord {
+    id: number;
+    name: string;
+    x: number;
+    y: number;
+    z: number;
+    owner_faction_id: number;
+    occupier_faction_id: number;
 }
 
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
-
 export async function GET({ request }: RequestEvent) {
+    const authHeader = request.headers.get('Authorization');
+    if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+        return json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this admin initialization run
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
-        console.log("🚀 Initializing EVE Warzone Systems coordinates...");
+        console.log('🚀 Initializing EVE Warzone Systems coordinates...');
         const startTime = performance.now();
 
         // 1. Fetch all system IDs currently participating in Faction Warfare
         const fwRes = await fetch('https://esi.evetech.net/latest/fw/systems/');
-        if (!fwRes.ok) throw new Error('Failed to fetch FW systems from ESI');
+        if (!fwRes.ok) throw new Error(`Failed to fetch FW systems from ESI (${fwRes.status})`);
         const fwSystems = await fwRes.json();
 
         console.log(`Found ${fwSystems.length} warzone systems. Fetching coordinates...`);
 
         // 2. Fetch coordinate details for each system
-        // The ESI API allows up to 150-200 concurrent requests, so Promise.all works perfectly here.
-        const systemDetailsPromises = fwSystems.map(async (fwSys: any) => {
+        const systemDetailsPromises = fwSystems.map(async (fwSys: any): Promise<RawSystemCoord | null> => {
             const res = await fetch(`https://esi.evetech.net/latest/universe/systems/${fwSys.solar_system_id}/`);
             if (!res.ok) return null;
-            
+
             const data = await res.json();
             return {
                 id: data.system_id,
@@ -40,30 +63,32 @@ export async function GET({ request }: RequestEvent) {
             };
         });
 
-        const rawSystems = (await Promise.all(systemDetailsPromises)).filter(Boolean) as any[];
+        const rawSystems = (await Promise.all(systemDetailsPromises)).filter(
+            (sys): sys is RawSystemCoord => sys !== null
+        );
 
         // 3. Calculate the Bounding Box (Min & Max for X, Y, Z)
         let minX = Infinity, maxX = -Infinity;
         let minY = Infinity, maxY = -Infinity;
         let minZ = Infinity, maxZ = -Infinity;
 
-        rawSystems.forEach(sys => {
+        for (const sys of rawSystems) {
             if (sys.x < minX) minX = sys.x;
             if (sys.x > maxX) maxX = sys.x;
             if (sys.y < minY) minY = sys.y;
             if (sys.y > maxY) maxY = sys.y;
             if (sys.z < minZ) minZ = sys.z;
             if (sys.z > maxZ) maxZ = sys.z;
-        });
+        }
 
-        // 4. Helper function to normalize coordinates to a 3D UI grid (-100 to 100)
+        // 4. Normalize coordinates to a 3D UI grid (-100 to 100)
         const normalize = (val: number, min: number, max: number) => {
             if (max === min) return 0;
             return ((val - min) / (max - min)) * 200 - 100;
         };
 
         // 5. Scale all coordinates and prep for database insertion
-        const scaledSystems = rawSystems.map(sys => ({
+        const scaledSystems: WarzoneSystemInsert[] = rawSystems.map((sys) => ({
             system_id: sys.id,
             name: sys.name,
             x: normalize(sys.x, minX, maxX),
@@ -72,7 +97,8 @@ export async function GET({ request }: RequestEvent) {
             owner_faction_id: sys.owner_faction_id,
             occupier_faction_id: sys.occupier_faction_id,
             corruption_state: 0,
-            suppression_state: 0
+            suppression_state: 0,
+            updated_at: new Date().toISOString()
         }));
 
         // 6. Bulk Upsert into Supabase
@@ -86,14 +112,26 @@ export async function GET({ request }: RequestEvent) {
         const executionTimeMs = Math.round(performance.now() - startTime);
         console.log(`✅ Mapped and scaled ${scaledSystems.length} systems in ${executionTimeMs}ms`);
 
+        await sendDiscordAlert({
+            channel: 'eve',
+            title: '🌌 EVE Warzone Map Initialized',
+            description: `Mapped and scaled **${scaledSystems.length}** warzone systems in **${executionTimeMs}ms**.`,
+            color: DISCORD_COLORS.SUCCESS
+        });
+
         return json({
             success: true,
             message: `Successfully mapped and scaled ${scaledSystems.length} systems.`,
             executionTimeMs
         });
-
     } catch (error: any) {
-        console.error("❌ Warzone Init Error:", error.message);
+        console.error('❌ Warzone Init Error:', error.message);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ EVE Warzone Init Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Failed to initialize', details: error.message }, { status: 500 });
     }
 }

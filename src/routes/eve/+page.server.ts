@@ -1,13 +1,8 @@
 // src/routes/eve/+page.server.ts
 import { error } from '@sveltejs/kit';
-import { createClient } from '@supabase/supabase-js';
-import { env } from '$env/dynamic/private';
 import type { PageServerLoad } from './$types';
-import type { Database } from '$lib/models/database.types';
 
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
-
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const [systemsRes, escrowsRes] = await Promise.all([
         supabase
             .schema('eve')

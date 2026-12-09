@@ -1,25 +1,11 @@
+// src/routes/api/cron/bot-trade/buy/+server.ts
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 const TRADABLE_CATEGORIES = ['lol_champion', 'eve_faction'];
-
-// Helper function to send Discord alerts
-async function sendDiscordLog(title: string, description: string, color: number) {
-    if (!env.DISCORD_WEBHOOK_URL) return;
-    try {
-        await fetch(env.DISCORD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                embeds: [{ title, description, color, timestamp: new Date().toISOString() }]
-            })
-        });
-    } catch (e) {
-        console.error('Failed to send Discord webhook:', e);
-    }
-}
 
 export async function GET({ request }: RequestEvent) {
     console.log('🤖 --- BOT TRADE PIPELINE INITIATED ---');
@@ -30,6 +16,18 @@ export async function GET({ request }: RequestEvent) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
         // 1. Authenticate
         console.log('🔑 Authenticating bot user...');
@@ -38,7 +36,9 @@ export async function GET({ request }: RequestEvent) {
             password: env.BOT_PASSWORD as string
         });
 
-        if (authError) throw new Error(`Bot Auth Failed: ${authError.message}`);
+        if (authError || !authData.user) {
+            throw new Error(`Bot Auth Failed: ${authError?.message ?? 'No user returned'}`);
+        }
         const botId = authData.user.id;
         console.log(`✅ Bot Authenticated (ID: ${botId})`);
 
@@ -56,11 +56,12 @@ export async function GET({ request }: RequestEvent) {
         const availableFunds = wallet.balance - 100;
         if (availableFunds <= 0) {
             console.log('💤 Skipping trade: Insufficient funds above reserve.');
-            await sendDiscordLog(
-                '💤 Bot Trade Skipped',
-                `Insufficient funds. Balance: **${wallet.balance}** (Reserve: 100)`,
-                10197915
-            );
+            await sendDiscordAlert({
+                channel: 'auto_trading',
+                title: '💤 Bot Trade Skipped',
+                description: `Insufficient funds. Balance: **${wallet.balance}** (Reserve: 100)`,
+                color: DISCORD_COLORS.NEUTRAL
+            });
             return json({ success: true, message: 'Bot has insufficient funds.' });
         }
 
@@ -108,11 +109,12 @@ export async function GET({ request }: RequestEvent) {
         console.log('✅ Trade executed successfully!');
 
         const totalCost = sharesToBuy * (bestAsset.current_price || 1);
-        await sendDiscordLog(
-            '🤖 Bot Trade Executed',
-            `**Action:** Bought ${sharesToBuy}x ${bestAsset.name} (\`${bestAsset.category}\`)\n**Cost:** ${totalCost} (${bestAsset.current_price}/share)\n**Yield Ratio:** ${bestRatio.toFixed(4)}`,
-            5763719
-        );
+        await sendDiscordAlert({
+            channel: 'auto_trading',
+            title: '🤖 Bot Trade Executed',
+            description: `**Action:** Bought ${sharesToBuy}x ${bestAsset.name} (\`${bestAsset.category}\`)\n**Cost:** ${totalCost} (${bestAsset.current_price}/share)\n**Yield Ratio:** ${bestRatio.toFixed(4)}`,
+            color: DISCORD_COLORS.SUCCESS
+        });
 
         return json({
             success: true,
@@ -120,7 +122,12 @@ export async function GET({ request }: RequestEvent) {
         });
     } catch (error: any) {
         console.error('❌ Bot trader pipeline crashed:', error);
-        await sendDiscordLog('❌ Bot Trade Pipeline Failed', `**Error:** \`${error.message}\``, 15158332);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ Bot Trade Pipeline Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Bot trader failed', details: error.message }, { status: 500 });
     }
 }

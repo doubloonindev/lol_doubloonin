@@ -3,18 +3,19 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
-    throw new Error('Missing Supabase environment variables in .env');
-}
-
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
+type CampaignEscrowInsert = Database['eve']['Tables']['campaign_escrows']['Insert'];
 
 // EVE Online Faction IDs
 const FACTIONS = {
-    CALDARI: 500001, MINMATAR: 500002, AMARR: 500003,
-    GALLENTE: 500004, GURISTAS: 500010, ANGEL: 500011
-};
+    CALDARI: 500001,
+    MINMATAR: 500002,
+    AMARR: 500003,
+    GALLENTE: 500004,
+    GURISTAS: 500010,
+    ANGEL: 500011
+} as const;
 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
@@ -22,9 +23,21 @@ export async function GET({ request }: RequestEvent) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
         const startTime = performance.now();
-        console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
+        console.log('⚙️ Syncing EVE Online Warzone and Insurgency data...');
 
         const noCacheInit: RequestInit = {
             cache: 'no-store',
@@ -38,7 +51,9 @@ export async function GET({ request }: RequestEvent) {
         ]);
 
         if (!statusRes.ok || !insurgencyRes.ok || !esiFwRes.ok) {
-            throw new Error(`API fetch failed. Status: ${statusRes.status} | Insurgency: ${insurgencyRes.status} | ESI FW: ${esiFwRes.status}`);
+            throw new Error(
+                `API fetch failed. Status: ${statusRes.status} | Insurgency: ${insurgencyRes.status} | ESI FW: ${esiFwRes.status}`
+            );
         }
 
         const statusData = await statusRes.json();
@@ -48,7 +63,10 @@ export async function GET({ request }: RequestEvent) {
         // ---------------------------------------------------------
         // 1. Tally Factional Warfare Solar System Ownership
         // ---------------------------------------------------------
-        let amarrCount = 0, minmatarCount = 0, caldariCount = 0, gallenteCount = 0;
+        let amarrCount = 0,
+            minmatarCount = 0,
+            caldariCount = 0,
+            gallenteCount = 0;
 
         for (const sys of statusData) {
             if (sys.ownerFaction === FACTIONS.AMARR) amarrCount++;
@@ -57,10 +75,10 @@ export async function GET({ request }: RequestEvent) {
             else if (sys.ownerFaction === FACTIONS.GALLENTE) gallenteCount++;
         }
 
-       // ---------------------------------------------------------
+        // ---------------------------------------------------------
         // 2. Parse Pirate Insurgency States & Escrows
         // ---------------------------------------------------------
-        const fwSystemMap = new Map();
+        const fwSystemMap = new Map<number, any>();
         for (const sys of fwSystems) {
             fwSystemMap.set(sys.solar_system_id, sys);
         }
@@ -76,15 +94,19 @@ export async function GET({ request }: RequestEvent) {
             console.error('⚠️ Failed to fetch existing active campaigns:', existingErr);
         }
 
-        const existingMap = new Map(
-            (existingCampaigns ?? []).map((c) => [c.campaign_id, c])
-        );
+        const existingMap = new Map((existingCampaigns ?? []).map((c) => [c.campaign_id, c]));
 
-        const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
+        const defaultInsurgencyState = {
+            state: null as string | null,
+            corrThresh: null as number | null,
+            suppThresh: null as number | null,
+            corrScore: 0,
+            suppScore: 0
+        };
         let angel = { ...defaultInsurgencyState };
         let guristas = { ...defaultInsurgencyState };
 
-        const campaignsMap = new Map<number, any>();
+        const campaignsMap = new Map<number, CampaignEscrowInsert>();
 
         for (const campaign of insurgencyData) {
             let currentCorrScore = 0;
@@ -136,9 +158,9 @@ export async function GET({ request }: RequestEvent) {
             }
 
             const parsedData = {
-                state: campaign.state,
-                corrThresh: campaign.corruptionThresHold,
-                suppThresh: campaign.suppressionThresHold,
+                state: campaign.state ?? null,
+                corrThresh: campaign.corruptionThresHold ?? null,
+                suppThresh: campaign.suppressionThresHold ?? null,
                 corrScore: currentCorrScore,
                 suppScore: currentSuppScore
             };
@@ -172,9 +194,9 @@ export async function GET({ request }: RequestEvent) {
             .select('*')
             .order('captured_at', { ascending: false })
             .limit(1)
-            .single();
+            .maybeSingle();
 
-        if (lastStats && env.DISCORD_WEBHOOK_URL_EVE) {
+        if (lastStats) {
             const changes: string[] = [];
 
             // Empire System Counts
@@ -203,10 +225,14 @@ export async function GET({ request }: RequestEvent) {
             }
 
             if (lastStats.guristas_corruption !== guristas.corrScore) {
-                changes.push(`**Guristas Pirates Corruption:** ${lastStats.guristas_corruption} ➡️ **${guristas.corrScore}**`);
+                changes.push(
+                    `**Guristas Pirates Corruption:** ${lastStats.guristas_corruption} ➡️ **${guristas.corrScore}**`
+                );
             }
             if (lastStats.guristas_suppression !== guristas.suppScore) {
-                changes.push(`**Guristas Pirates Suppression:** ${lastStats.guristas_suppression} ➡️ **${guristas.suppScore}**`);
+                changes.push(
+                    `**Guristas Pirates Suppression:** ${lastStats.guristas_suppression} ➡️ **${guristas.suppScore}**`
+                );
             }
             if (lastStats.guristas_state !== guristas.state) {
                 changes.push(`**Guristas Insurgency State:** ${lastStats.guristas_state} ➡️ **${guristas.state}**`);
@@ -214,29 +240,13 @@ export async function GET({ request }: RequestEvent) {
 
             // Only send the webhook if at least one value actually changed
             if (changes.length > 0) {
-                try {
-                    const webhookRes = await fetch(env.DISCORD_WEBHOOK_URL_EVE, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            embeds: [
-                                {
-                                    title: '⚠️ Warzone Shift Detected',
-                                    description: `The frontlines have moved. Here are the latest changes:\n\n${changes.join('\n')}`,
-                                    color: 0xF1C40F, // Gold/Yellow accent bar
-                                    footer: { text: 'doubloon.in Market Updates' },
-                                    timestamp: new Date().toISOString()
-                                }
-                            ]
-                        })
-                    });
-
-                    if (!webhookRes.ok) {
-                        console.error(`⚠️ Discord webhook failed: ${webhookRes.status}`);
-                    }
-                } catch (discordErr: any) {
-                    console.error(`⚠️ Discord webhook network error: ${discordErr.message}`);
-                }
+                await sendDiscordAlert({
+                    channel: 'eve',
+                    title: '⚠️ Warzone Shift Detected',
+                    description: `The frontlines have moved. Here are the latest changes:\n\n${changes.join('\n')}`,
+                    color: DISCORD_COLORS.WARNING,
+                    footer: 'doubloon.in Market Updates'
+                });
             }
         }
 
@@ -261,46 +271,56 @@ export async function GET({ request }: RequestEvent) {
             .schema('eve')
             .from('faction_stats')
             .insert({
-                amarr_systems: amarrCount, minmatar_systems: minmatarCount,
-                caldari_systems: caldariCount, gallente_systems: gallenteCount,
+                amarr_systems: amarrCount,
+                minmatar_systems: minmatarCount,
+                caldari_systems: caldariCount,
+                gallente_systems: gallenteCount,
 
-                angel_corruption: angel.corrScore, angel_corruption_threshold: angel.corrThresh,
-                angel_suppression: angel.suppScore, angel_suppression_threshold: angel.suppThresh,
+                angel_corruption: angel.corrScore,
+                angel_corruption_threshold: angel.corrThresh,
+                angel_suppression: angel.suppScore,
+                angel_suppression_threshold: angel.suppThresh,
                 angel_state: angel.state,
 
-                guristas_corruption: guristas.corrScore, guristas_corruption_threshold: guristas.corrThresh,
-                guristas_suppression: guristas.suppScore, guristas_suppression_threshold: guristas.suppThresh,
+                guristas_corruption: guristas.corrScore,
+                guristas_corruption_threshold: guristas.corrThresh,
+                guristas_suppression: guristas.suppScore,
+                guristas_suppression_threshold: guristas.suppThresh,
                 guristas_state: guristas.state
             });
 
         if (statsError) throw statsError;
 
         // ---------------------------------------------------------
-        // 4.5. Fetch Updated Escrows & Send 30-Min Discord Snapshot
+        // 4.5. Fetch Updated Escrows & Send Discord Snapshot
         // ---------------------------------------------------------
-        const webhookUrl = env.DISCORD_WEBHOOK_URL_EVE;
-
-        if (webhookUrl) {
+        if (env.DISCORD_WEBHOOK_URL_EVE) {
             try {
                 const [{ data: activeEscrows, error: escrowFetchErr }, { data: currentPayouts, error: pendingFetchErr }] =
-    await Promise.all([
-        supabase
-            .schema('eve')
-            .from('campaign_escrows')
-            .select('campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln')
-            .eq('status', 'ACTIVE'),
-        supabase
-            .schema('eve')
-            .from('current_faction_payouts') // <-- was 'pending_faction_payouts'
-            .select('faction_id, stolen_amount')
-    ]);
+                    await Promise.all([
+                        supabase
+                            .schema('eve')
+                            .from('campaign_escrows')
+                            .select(
+                                'campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln'
+                            )
+                            .eq('status', 'ACTIVE'),
+                        supabase
+                            .schema('eve')
+                            .from('current_faction_payouts')
+                            .select('faction_id, stolen_amount')
+                    ]);
 
                 if (escrowFetchErr) throw escrowFetchErr;
                 if (pendingFetchErr) throw pendingFetchErr;
 
                 // Tally accumulated escrow totals per empire across active campaigns
-                let amarrStolen = 0, minmatarStolen = 0, caldariStolen = 0, gallenteStolen = 0;
-                let angelTotal = 0, guristasTotal = 0;
+                let amarrStolen = 0,
+                    minmatarStolen = 0,
+                    caldariStolen = 0,
+                    gallenteStolen = 0;
+                let angelTotal = 0,
+                    guristasTotal = 0;
 
                 for (const row of activeEscrows ?? []) {
                     amarrStolen += Number(row.amarr_dbln || 0);
@@ -318,15 +338,10 @@ export async function GET({ request }: RequestEvent) {
                 // Map current daily bleed rates for extra context
                 const dailyRate = new Map<number, number>();
                 for (const p of currentPayouts ?? []) {
-
-    // Map current daily bleed rates for extra context
-                const dailyRate = new Map<number, number>();
-                for (const p of currentPayouts ?? []) {
                     if (p.faction_id !== null) {
                         dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
                     }
                 }
-}
 
                 const fmt = (val: number) => val.toFixed(2);
                 const rateStr = (factionId: number) => {
@@ -334,41 +349,29 @@ export async function GET({ request }: RequestEvent) {
                     return rate > 0 ? ` *(+${fmt(rate)}/day)*` : '';
                 };
 
-                const escrowRes = await fetch(webhookUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        embeds: [
-                            {
-                                title: '🏴‍☠️ Active Pirate Escrow Tracker',
-                                description: 'Total Doubloons siphoned per share in currently active insurgencies:',
-                                color: 0xE74C3C, // Crimson accent bar to distinguish from shift alerts
-                                fields: [
-                                    {
-                                        name: `Angel Cartel Pot: ${fmt(angelTotal)} DBLN`,
-                                        value:
-                                            `**Amarr Empire:** ${fmt(amarrStolen)} DBLN${rateStr(FACTIONS.AMARR)}\n` +
-                                            `**Minmatar Republic:** ${fmt(minmatarStolen)} DBLN${rateStr(FACTIONS.MINMATAR)}`,
-                                        inline: false
-                                    },
-                                    {
-                                        name: `Guristas Pirates Pot: ${fmt(guristasTotal)} DBLN`,
-                                        value:
-                                            `**Caldari State:** ${fmt(caldariStolen)} DBLN${rateStr(FACTIONS.CALDARI)}\n` +
-                                            `**Gallente Federation:** ${fmt(gallenteStolen)} DBLN${rateStr(FACTIONS.GALLENTE)}`,
-                                        inline: false
-                                    }
-                                ],
-                                footer: { text: 'doubloon.in Escrow Ledger' },
-                                timestamp: new Date().toISOString()
-                            }
-                        ]
-                    })
+                await sendDiscordAlert({
+                    channel: 'eve',
+                    title: '🏴‍☠️ Active Pirate Escrow Tracker',
+                    description: 'Total Doubloons siphoned per share in currently active insurgencies:',
+                    color: DISCORD_COLORS.CRIMSON,
+                    fields: [
+                        {
+                            name: `Angel Cartel Pot: ${fmt(angelTotal)} DBLN`,
+                            value:
+                                `**Amarr Empire:** ${fmt(amarrStolen)} DBLN${rateStr(FACTIONS.AMARR)}\n` +
+                                `**Minmatar Republic:** ${fmt(minmatarStolen)} DBLN${rateStr(FACTIONS.MINMATAR)}`,
+                            inline: false
+                        },
+                        {
+                            name: `Guristas Pirates Pot: ${fmt(guristasTotal)} DBLN`,
+                            value:
+                                `**Caldari State:** ${fmt(caldariStolen)} DBLN${rateStr(FACTIONS.CALDARI)}\n` +
+                                `**Gallente Federation:** ${fmt(gallenteStolen)} DBLN${rateStr(FACTIONS.GALLENTE)}`,
+                            inline: false
+                        }
+                    ],
+                    footer: 'doubloon.in Escrow Ledger'
                 });
-
-                if (!escrowRes.ok) {
-                    console.error(`⚠️ Escrow Discord webhook failed: ${escrowRes.status}`);
-                }
             } catch (escrowDiscordErr: any) {
                 console.error(`⚠️ Escrow Discord notification error: ${escrowDiscordErr.message}`);
             }
@@ -377,7 +380,7 @@ export async function GET({ request }: RequestEvent) {
         // ---------------------------------------------------------
         // 5. Update 3D Map Warzone Systems Table
         // ---------------------------------------------------------
-        const systemStates = new Map();
+        const systemStates = new Map<number, { corruption: number; suppression: number }>();
 
         for (const campaign of insurgencyData) {
             if (campaign.insurgencies) {
@@ -419,14 +422,20 @@ export async function GET({ request }: RequestEvent) {
         console.log(`✅ Successfully synced EVE Faction Stats, Escrows, and Map Nodes in ${executionTimeMs}ms`);
 
         return json({
-            success: true, executionTimeMs,
+            success: true,
+            executionTimeMs,
             systems: { amarr: amarrCount, minmatar: minmatarCount, caldari: caldariCount, gallente: gallenteCount },
             upsertedCampaigns: campaignsToUpsert.length,
             updatedMapNodes: mapUpdates.length
         });
-
     } catch (error: any) {
-        console.error("❌ EVE Warzone Sync Error:", error.message);
+        console.error('❌ EVE Warzone Sync Error:', error.message);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ EVE Warzone Sync Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Sync failed', details: error.message }, { status: 500 });
     }
 }

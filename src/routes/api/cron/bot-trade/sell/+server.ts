@@ -1,25 +1,11 @@
+// src/routes/api/cron/bot-trade/sell/+server.ts
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
 const TRADABLE_CATEGORIES = ['lol_champion', 'eve_faction'];
-
-// Helper function to send Discord alerts
-async function sendDiscordLog(title: string, description: string, color: number) {
-    if (!env.DISCORD_WEBHOOK_URL) return;
-    try {
-        await fetch(env.DISCORD_WEBHOOK_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                embeds: [{ title, description, color, timestamp: new Date().toISOString() }]
-            })
-        });
-    } catch (e) {
-        console.error('Failed to send Discord webhook:', e);
-    }
-}
 
 export async function GET({ request }: RequestEvent) {
     console.log('🤖 --- BOT LIQUIDATION PIPELINE INITIATED ---');
@@ -30,6 +16,18 @@ export async function GET({ request }: RequestEvent) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
         // 1. Authenticate
         console.log('🔑 Authenticating bot user...');
@@ -38,7 +36,9 @@ export async function GET({ request }: RequestEvent) {
             password: env.BOT_PASSWORD as string
         });
 
-        if (authError) throw new Error(`Bot Auth Failed: ${authError.message}`);
+        if (authError || !authData.user) {
+            throw new Error(`Bot Auth Failed: ${authError?.message ?? 'No user returned'}`);
+        }
         const botId = authData.user.id;
         console.log(`✅ Bot Authenticated (ID: ${botId})`);
 
@@ -54,7 +54,8 @@ export async function GET({ request }: RequestEvent) {
             throw new Error('Failed to fetch market assets.');
         }
 
-        const assetMap = new Map();
+        type RankedAsset = (typeof assets)[number] & { ratio: number };
+        const assetMap = new Map<string, RankedAsset>();
 
         for (const asset of assets) {
             const dailyPayout = (asset.payout_rate_per_second || 0) * 86400;
@@ -78,8 +79,8 @@ export async function GET({ request }: RequestEvent) {
         }
 
         let worstRatio = Infinity;
-        let worstHolding = null;
-        let worstAssetInfo = null;
+        let worstHolding: (typeof holdings)[number] | null = null;
+        let worstAssetInfo: RankedAsset | null = null;
 
         for (const holding of holdings) {
             const assetInfo = assetMap.get(holding.asset_id);
@@ -111,8 +112,12 @@ export async function GET({ request }: RequestEvent) {
 
             console.log('✅ Liquidation completed successfully!');
 
-            const logMessage = `**Sold:** 1x ${worstAssetInfo.name} (\`${worstAssetInfo.category}\`)\n**Price:** ${worstAssetInfo.current_price}/share\n**Yield Ratio:** ${worstRatio.toFixed(4)} (Worst in portfolio)`;
-            await sendDiscordLog('📉 Bot Liquidated Worst Asset', logMessage, 15548997);
+            await sendDiscordAlert({
+                channel: 'auto_trading',
+                title: '📉 Bot Liquidated Worst Asset',
+                description: `**Sold:** 1x ${worstAssetInfo.name} (\`${worstAssetInfo.category}\`)\n**Price:** ${worstAssetInfo.current_price}/share\n**Yield Ratio:** ${worstRatio.toFixed(4)} (Worst in portfolio)`,
+                color: DISCORD_COLORS.CRIMSON
+            });
 
             return json({
                 success: true,
@@ -126,7 +131,12 @@ export async function GET({ request }: RequestEvent) {
         }
     } catch (error: any) {
         console.error('❌ Bot liquidation pipeline crashed:', error);
-        await sendDiscordLog('❌ Bot Liquidation Failed', `**Error:** \`${error.message}\``, 15158332);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ Bot Liquidation Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Bot liquidation failed', details: error.message }, { status: 500 });
     }
 }

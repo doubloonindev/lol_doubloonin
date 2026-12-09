@@ -1,12 +1,7 @@
 // src/routes/eve/[name]/+page.server.ts
 import { error, fail } from '@sveltejs/kit';
-import { createClient } from '@supabase/supabase-js';
-import { env } from '$env/dynamic/private';
 import type { Actions, PageServerLoad } from './$types';
 import type { DataPoint } from '$lib/types/market';
-import type { Database } from '$lib/models/database.types';
-
-const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 interface FactionMeta {
     id: number;
@@ -65,7 +60,7 @@ const FACTIONS_BY_SLUG: Record<string, FactionMeta> = {
     }
 };
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals: { supabase, safeGetSession } }) => {
     const slug = params.name.toLowerCase();
     const meta = FACTIONS_BY_SLUG[slug];
 
@@ -76,9 +71,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     const factionId = meta.id;
     const isPirate = factionId === 500010 || factionId === 500011;
 
-    const { session, user } = locals.safeGetSession
-        ? await locals.safeGetSession()
-        : { session: null, user: null };
+    const { session, user } = await safeGetSession();
 
     // 1. Fetch all public faction, market, and escrow data in parallel
     const [
@@ -224,10 +217,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 };
 
 export const actions: Actions = {
-    trade: async ({ request, locals }) => {
-        const { user } = locals.safeGetSession
-            ? await locals.safeGetSession()
-            : { user: null };
+    trade: async ({ request, locals: { supabase, safeGetSession } }) => {
+        const { user } = await safeGetSession();
 
         if (!user) {
             return fail(401, { error: 'You must be logged in to trade.' });
@@ -244,7 +235,7 @@ export const actions: Actions = {
 
         const isBuy = actionType === 'buy';
 
-        const { data: tradeResult, error: tradeError } = await locals.supabase.rpc('trade_asset', {
+        const { data: tradeResult, error: tradeError } = await supabase.rpc('trade_asset', {
             p_asset_id: assetId,
             p_shares: shares,
             p_is_buy: isBuy

@@ -2,27 +2,33 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
-
-if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
-    throw new Error('Missing Supabase environment variables in .env');
-}
-
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+import type { Database } from '$lib/models/database.types';
+import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
 
-    // Protect your endpoint using the same cron secret
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
         return json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+        return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
+    }
+
+    // Create an isolated, stateless client for this cron execution
+    const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false
+        }
+    });
+
     try {
-        console.log("🪙 Executing global economy tax sweep...");
+        console.log('🪙 Executing global economy tax sweep...');
         const startTime = performance.now();
 
-        // Fire your highly optimized database function
-        const { data, error } = await supabase.rpc('process_global_taxes');
+        const { data, error } = await supabase.rpc('process_unprocessed_taxes');
 
         if (error) throw error;
 
@@ -36,9 +42,14 @@ export async function GET({ request }: RequestEvent) {
             executionTimeMs,
             details: data
         });
-
     } catch (error: any) {
-        console.error("❌ Economy sweep failed:", error.message);
+        console.error('❌ Economy sweep failed:', error.message);
+        await sendDiscordAlert({
+            channel: 'database_errors',
+            title: '❌ Economy Tax Sweep Failed',
+            description: `**Error:** \`${error.message}\``,
+            color: DISCORD_COLORS.ERROR
+        });
         return json({ error: 'Economy sync failed', details: error.message }, { status: 500 });
     }
 }
