@@ -302,25 +302,27 @@ export async function GET({ request }: RequestEvent) {
                             .schema('eve')
                             .from('campaign_escrows')
                             .select(
-                                'campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln'
+                                'campaign_id, pirate_faction_id, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, victim_breakdown'
                             )
                             .eq('status', 'ACTIVE'),
                         supabase
                             .schema('eve')
                             .from('current_faction_payouts')
-                            .select('faction_id, stolen_amount')
+                            .select('faction_id, stolen_amount, raw_payout, daily_payout, payout_per_system')
                     ]);
 
                 if (escrowFetchErr) throw escrowFetchErr;
                 if (pendingFetchErr) throw pendingFetchErr;
 
-                // Tally accumulated escrow totals per empire across active campaigns
+                // Tally accumulated escrow totals and corrupted victim systems across active campaigns
                 let amarrStolen = 0,
                     minmatarStolen = 0,
                     caldariStolen = 0,
                     gallenteStolen = 0;
                 let angelTotal = 0,
                     guristasTotal = 0;
+
+                const corruptedSystemsByFaction = new Map<number, number>();
 
                 for (const row of activeEscrows ?? []) {
                     amarrStolen += Number(row.amarr_dbln || 0);
@@ -333,14 +335,31 @@ export async function GET({ request }: RequestEvent) {
                     } else if (row.pirate_faction_id === FACTIONS.GURISTAS) {
                         guristasTotal += Number(row.accumulated_dbln || 0);
                     }
+
+                    const breakdown = (row.victim_breakdown ?? {}) as Record<string, number>;
+                    for (const [victimIdStr, count] of Object.entries(breakdown)) {
+                        const victimId = Number(victimIdStr);
+                        if (!Number.isNaN(victimId)) {
+                            corruptedSystemsByFaction.set(
+                                victimId,
+                                (corruptedSystemsByFaction.get(victimId) || 0) + Number(count || 0)
+                            );
+                        }
+                    }
                 }
 
                 // Map current daily bleed rates for extra context
                 const dailyRate = new Map<number, number>();
                 for (const p of currentPayouts ?? []) {
-                    if (p.faction_id !== null) {
-                        dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
-                    }
+                    if (p.faction_id === null) continue;
+
+                    const explicitStolen = Math.abs(Number(p.stolen_amount || 0));
+                    const diffStolen = Math.max(0, Number(p.raw_payout || 0) - Number(p.daily_payout || 0));
+                    const victimCount = corruptedSystemsByFaction.get(p.faction_id) || 0;
+                    const derivedStolen = victimCount * Number(p.payout_per_system || 0);
+
+                    const rate = explicitStolen > 0 ? explicitStolen : diffStolen > 0 ? diffStolen : derivedStolen;
+                    dailyRate.set(p.faction_id, rate);
                 }
 
                 const fmt = (val: number) => val.toFixed(2);
