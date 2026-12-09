@@ -2,12 +2,13 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '$lib/models/database.types';
 
 if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
     throw new Error('Missing Supabase environment variables in .env');
 }
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 export async function GET({ request }: RequestEvent) {
     try {

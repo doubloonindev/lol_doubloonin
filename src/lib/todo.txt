@@ -1,0 +1,83 @@
+3. Extract shared constants and thin server helpers
+
+Right now, EVE faction metadata (FACTIONS, FACTIONS_BY_SLUG, FACTION_COLORS) is duplicated across warzone-sync/+server.ts, eve/[name]/+page.server.ts, and eve/[name]/+page.svelte, and the trade form action + wallet/holding lookups are likely mirrored between /lol/champion/[name] and /eve/[name].
+
+Two small modules replace what most people reach for "models" to do:
+
+    src/lib/eve/factions.ts — Single source of truth for faction IDs, slugs, names, splash paths, and accent colors (safe for both client and server).
+
+    src/lib/server/market.ts — Reusable functions like getUserPosition(supabase, userId, assetId) and handleTradeAction(request, locals) shared across LoL, EVE, and any future games.
+
+4. Save your SQL functions & schemas in supabase/migrations/
+
+Right now your supabase/ folder only contains .temp/ with no migrations/ directory, meaning critical logic like trade_asset, sync_user_yield, and your EVE payout trigger only exists inside the live Supabase dashboard
+. Running npx supabase db pull (or committing SQL migration files into supabase/migrations/) gives you Git history, easy rollbacks, and full schema visibility across your repo—which is far more valuable than JS model classes.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+The overall architecture is genuinely strong—especially for a solo/small-team multi-game market app. You avoided the classic trap of duplicating core market mechanics per game and instead built a clean separation between game-specific data pipelines and a shared financial engine.
+
+## What You Got Right
+
+* **Clean multi-game abstraction:** Isolating EVE ingestion in the `eve` Postgres schema while projecting tradable assets into a single `public.market_assets` catalog (`category` + `external_id`) scales cleanly to future games without rewriting `trade_asset`, `user_holdings`, or `public.price_history`.
+* **Odometer yield accounting (`sync_user_yield`):** Tracking `cumulative_yield_per_share` + `payout_rate_per_second * elapsed` against each holding's `entry_index` is the exact $O(1)$ staking-index pattern used in DeFi protocols. It avoids heavy cron jobs iterating over every user's holdings.
+* **Atomic trading via Postgres RPC:** Putting bonding-curve math, 3% tax, wallet updates, and `FOR UPDATE` row locks inside `trade_asset` (called from SvelteKit Form Actions) eliminates client tampering and double-spend race conditions.
+* **Composable Svelte 5 UI:** Separating shared market chrome (`AssetDetailsTemplate`, `OneChart`, `TradeTerminal`) from game-specific panels (`FactionHeader`, `PirateCampaignHistory`, `WarzoneMap`) via snippets keeps new game rollouts lean.
+
+
+* **Built-in observability:** Pairing Discord shift/escrow alerts with a live yield-chasing trading bot gives you real-time smoke testing and economy monitoring.
+
+---
+
+## Gaps & Edge Cases to Tighten Up
+
+### 1. Pirate lump-sum settlement & front-running risk
+
+Empire factions fit the continuous odometer model well, but pirate factions (`500010`, `500011`) accrue a public `escrow_pot` and pay out all at once on `PIRATE_VICTORY`.
+
+* **Missing payout hook:** Make sure you have a guarded, one-time settlement trigger/RPC when `campaign_escrows.status` transitions from `ACTIVE` to `PIRATE_VICTORY` that adds `accumulated_dbln` directly into `public.market_assets.cumulative_yield_per_share` for that pirate faction (with an idempotency flag like `settled_at TIMESTAMPTZ` so it can never double-pay).
+* **Arbitrage risk:** Right now, a campaign pot can grow past `200+ DBL/share` while a pirate share costs `~1000 DBL` and moves by only `+1 DBL` per share bought. When an insurgency hits `11/12` corrupted systems, a trader can buy in right before victory, collect `~20%` instant yield, and dump immediately after paying just the 6% round-trip tax. Even a simple countermeasure—like a steeper bonding curve for pirates, locking buys/sells during final settlement, or splitting the pot across a streaming window (e.g., paid out via `payout_rate_per_second` over 24–48 hours after victory)—prevents risk-free sniping.
+
+### 2. Bonding-curve floor edge case on `SELL`
+
+Your `BUY` and `SELL` quadratic formulas are symmetric above the price floor, **except** when a large sell order crosses `1 DBL`. If `v_current_price = 10` and a user sells `20` shares:
+
+* `v_new_price` clamps to `1`,
+* **but** `v_total_value` evaluates to `(20 * 10) - (20 * 21 / 2) = -10`, which logs a negative `total_value` in `user_transactions` and pays the seller `0` instead of paying `1 DBL` per share for the floor portion.
+
+Clamping the quadratic portion to `LEAST(p_shares, v_current_price - 1)` and valuing any remaining shares at `1 DBL` each keeps the math exact at the floor.
+
+### 3. Supabase client patterns on the server
+
+* **Module-level client in `+page.server.ts`:** Your `load` function reads `user_wallets` and `user_holdings` via a module-level `createClient(env.SUPABASE_URL, env.SUPABASE_KEY)`, while `actions.trade` uses `locals.supabase`. Switching user-scoped reads in `load` to `locals.supabase` keeps Row Level Security (RLS) enforced uniformly per request.
+* **Bot cron singleton auth:** In `bot-trade/buy` and `bot-trade/sell`, calling `supabase.auth.signInWithPassword()` on a module-level singleton mutates session state across invocations. Instantiating `createClient(..., { auth: { persistSession: false } })` inside `GET()` prevents session bleed between concurrent requests.
+
+### 4. Lock ordering under concurrency
+
+In `trade_asset`, `sync_user_yield` updates `user_holdings` and `user_wallets` before `trade_asset` locks `market_assets -> user_wallets -> user_holdings`. Meanwhile, your EVE trigger updates multiple `market_assets` rows in one statement. At low traffic this won't bite you, but as concurrency grows, acquiring locks in a single consistent order (e.g., locking `market_assets` ordered by `asset_id` before touching `user_wallets`/`user_holdings`) avoids sporadic Postgres deadlocks.
+
+### 5. Repo cleanup & type safety
+
+A few small housekeeping wins visible in the repo tree:
+
+* Remove or archive legacy chart components (`MarketChart.svelte`, `PayoutChart.svelte`, `PriceChart.svelte`) if `OneChart.svelte` has fully replaced them.
+* Delete scratch files (`test.json`, `test.txt`) from `src/routes/api/eve/warzone-sync/` and `src/routes/api/lol/harvest-pro-matches/`.
+* Regenerate `src/lib/models/database.types.ts` with `--schema public,eve` so your `.schema('eve')` queries get full TypeScript checking instead of falling back to `any`.
+
+
+
+Do you want to design the pirate campaign settlement & anti-sniping mechanic next, or tighten up the `trade_asset` floor math and server clients first?

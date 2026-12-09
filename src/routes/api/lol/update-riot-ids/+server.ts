@@ -3,12 +3,13 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { fetchRiot } from '../api-utils';
+import type { Database } from '$lib/models/database.types';
 
 if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
     throw new Error('Missing Supabase environment variables in .env');
 }
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 function getRegionalRoute(region: string): string {
     if (region === 'na1') return 'americas';

@@ -1,12 +1,23 @@
-// src/routes/champion/[name]/+page.server.ts
+// src/routes/lol/champion/[name]/+page.server.ts
 import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
+
+interface TradeAssetResult {
+    success: boolean;
+    transaction_value: number;
+    tax_paid: number;
+    net_cost: number;
+    new_price: number;
+    new_balance: number;
+    new_shares: number;
+    average_buy_price: number;
+}
 
 export const load: PageServerLoad = async ({ params, locals: { supabase } }) => {
     const championParam = params.name;
 
     // ==========================================
-    // 1. PRIMARY LOOKUP: Match the Alias 
+    // 1. PRIMARY LOOKUP: Match the Alias
     // ==========================================
     let { data: champAgg, error: aggError } = await supabase
         .schema('lol')
@@ -25,7 +36,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             .select('*')
             .ilike('champion_name', championParam)
             .maybeSingle();
-            
+
         champAgg = fallbackAgg;
         if (fallbackError) aggError = fallbackError;
     }
@@ -34,9 +45,12 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         console.error(`❌ DB Error fetching aggregated view for (${championParam}):`, aggError);
     }
 
-    if (!champAgg) {
+    if (!champAgg || champAgg.champion_id === null || !champAgg.champion_name) {
         throw error(404, 'Champion not found on the market exchange.');
     }
+
+    const champId = champAgg.champion_id;
+    const champName = champAgg.champion_name;
 
     // ==========================================
     // ✨ FIX 1: GET THE TRUE UNIVERSAL UUID
@@ -44,12 +58,12 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     const { data: marketAsset, error: assetError } = await supabase
         .from('market_assets')
         .select('asset_id, current_price')
-        .eq('external_id', champAgg.champion_id.toString())
+        .eq('external_id', champId.toString())
         .eq('category', 'lol_champion')
         .single();
 
     if (assetError || !marketAsset) {
-        console.error(`❌ Universal Asset missing for ID ${champAgg.champion_id}:`, assetError);
+        console.error(`❌ Universal Asset missing for ID ${champId}:`, assetError);
         throw error(404, 'Asset not mapped in the universal market.');
     }
 
@@ -62,11 +76,11 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         .schema('lol')
         .from('champion_market_scores')
         .select('pick_count, ban_count, win_count, loss_count')
-        .eq('champion_id', champAgg.champion_id)
+        .eq('champion_id', champId)
         .maybeSingle();
 
     if (rawError) {
-        console.error(`❌ DB Error fetching raw stats for ID ${champAgg.champion_id}:`, rawError);
+        console.error(`❌ DB Error fetching raw stats for ID ${champId}:`, rawError);
     }
 
     // ==========================================
@@ -76,8 +90,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         .schema('public')
         .from('price_history')
         .select('recorded_at, price')
-        .eq('asset_id', champAgg.champion_id.toString())
-        // ✨ FIX: Fetch newest first to bypass the 1000 row limit cutoff
+        .eq('asset_id', champId.toString())
         .order('recorded_at', { ascending: false })
         .limit(1000);
 
@@ -85,17 +98,20 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         .schema('lol')
         .from('champion_payout_history')
         .select('recorded_at, payout')
-        .eq('champion_id', champAgg.champion_id)
-        // ✨ FIX: Fetch newest first
+        .eq('champion_id', champId)
         .order('recorded_at', { ascending: false })
         .limit(1000);
 
-    if (historyError) console.error("❌ Price History Error:", historyError);
-    if (payoutHistoryError) console.error("❌ Payout History Error:", payoutHistoryError);
+    if (historyError) console.error('❌ Price History Error:', historyError);
+    if (payoutHistoryError) console.error('❌ Payout History Error:', payoutHistoryError);
 
-    // ✨ FIX: Reverse the arrays back to chronological order for the chart
-    const historyData = (rawHistoryData || []).reverse();
-    const payoutHistoryData = (rawPayoutHistoryData || []).reverse();
+    const historyData = (rawHistoryData ?? [])
+        .filter((row): row is { recorded_at: string; price: number } => row.recorded_at !== null)
+        .reverse();
+
+    const payoutHistoryData = (rawPayoutHistoryData ?? [])
+        .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null)
+        .reverse();
 
     const getRiotImageUrl = (name: string, type: 'splash' | 'icon' = 'icon') => {
         const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');
@@ -105,9 +121,11 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
     };
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+        data: { user }
+    } = await supabase.auth.getUser();
 
-    let userBalance = 10000; 
+    let userBalance = 10000;
     let userShares = 0;
 
     if (user) {
@@ -123,40 +141,42 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             .from('user_holdings')
             .select('shares')
             .eq('user_id', user.id)
-            // ✨ FIX 2: Use the newly fetched UUID when checking holdings!
             .eq('asset_id', trueUuid)
             .single();
 
         if (holding) userShares = holding.shares;
     }
 
-// ==========================================
+    // ==========================================
     // 5. FETCH MATCHES FOR TOP TEAMS
     // ==========================================
-    let topTeams = (champAgg.top_teams || []).slice(0, 3);
-    const teamNames = topTeams.map((t: any) => t.name);
+    const rawTopTeams = Array.isArray(champAgg.top_teams)
+        ? (champAgg.top_teams as Record<string, any>[])
+        : [];
+    let topTeams = rawTopTeams.slice(0, 3);
+    const teamNames = topTeams.map((t) => String(t.name ?? '')).filter(Boolean);
 
-if (teamNames.length > 0) {
+    if (teamNames.length > 0) {
         const { data: teamMatches, error: matchError } = await supabase
             .schema('lol')
             .rpc('get_team_matches_for_champion', {
-                p_champion_name: champAgg.champion_name,
+                p_champion_name: champName,
                 p_team_names: teamNames
             });
 
-        if (matchError) console.error("❌ Error fetching pro matches:", matchError);
+        if (matchError) console.error('❌ Error fetching pro matches:', matchError);
 
-        topTeams = topTeams.map((team: any) => {
+        topTeams = topTeams.map((team) => {
             return {
                 ...team,
                 matches: (teamMatches || [])
-                    .filter((m: any) => m.team_name === team.name)
-                    .map((m: any) => ({
+                    .filter((m) => m.team_name === team.name)
+                    .map((m) => ({
                         player: m.player_name,
                         opponent: m.opponent,
                         result: m.result,
-                        action: m.action, // NEW
-                        points: m.points, // NEW
+                        action: m.action,
+                        points: m.points,
                         tournament: m.tournament,
                         date: m.match_date,
                         kda: m.kda
@@ -165,14 +185,17 @@ if (teamNames.length > 0) {
         });
     }
 
+    const rawTopPlayers = Array.isArray(champAgg.top_players)
+        ? (champAgg.top_players as Record<string, any>[])
+        : [];
+
     return {
         champion: {
-            // ✨ FIX 3: Pass the true UUID to the frontend so it gets correctly submitted!
             id: trueUuid,
-            name: champAgg.champion_alias || champAgg.champion_name,
-            apiName: champAgg.champion_name,
-            icon: getRiotImageUrl(champAgg.champion_name, 'icon'),
-            splash: getRiotImageUrl(champAgg.champion_name, 'splash'),
+            name: champAgg.champion_alias || champName,
+            apiName: champName,
+            icon: getRiotImageUrl(champName, 'icon'),
+            splash: getRiotImageUrl(champName, 'splash'),
             ladderScore: champAgg.sma_30d_ladder || 0,
             proScore: champAgg.sma_30d_pro || 0,
             payout: champAgg.payout || 0,
@@ -181,18 +204,18 @@ if (teamNames.length > 0) {
             wins: champRaw?.win_count || 0,
             losses: champRaw?.loss_count || 0,
             price: marketAsset.current_price || 1000,
-            
-            topPlayers: (champAgg.top_players || []).slice(0, 3),
-            topTeams: topTeams // ✨ Pass the enriched team array to the UI
+
+            topPlayers: rawTopPlayers.slice(0, 3),
+            topTeams
         },
-        
-        priceHistory: historyData || [],
-        payoutHistory: payoutHistoryData || [],
-        
+
+        priceHistory: historyData,
+        payoutHistory: payoutHistoryData,
+
         userFinance: {
             balance: userBalance,
             sharesOwned: userShares,
-            isLoggedIn: true 
+            isLoggedIn: true
         }
     };
 };
@@ -200,52 +223,54 @@ if (teamNames.length > 0) {
 export const actions: Actions = {
     trade: async ({ request, locals: { supabase } }) => {
         const formData = await request.formData();
-        
-        // This will now successfully receive the true UUID passed down from the load function
-        const assetId = formData.get('champion_id') as string; 
+
+        const assetId = formData.get('champion_id') as string;
         const shares = parseInt(formData.get('shares') as string);
         const actionType = formData.get('action_type');
 
         if (!assetId || shares < 1 || !actionType) {
-            return fail(400, { error: "Invalid trade parameters." });
+            return fail(400, { error: 'Invalid trade parameters.' });
         }
 
         const isBuy = actionType === 'buy';
 
         let isGuest = true;
-        const { data: { user } } = await supabase.auth.getUser();
-        
+        const {
+            data: { user }
+        } = await supabase.auth.getUser();
+
         if (user && !user.is_anonymous) {
-            isGuest = false; 
+            isGuest = false;
         } else if (!user) {
             const { error: authError } = await supabase.auth.signInAnonymously();
             if (authError) {
-                console.error("Guest Auth Error:", authError);
-                return fail(500, { error: "Failed to initialize market session." });
+                console.error('Guest Auth Error:', authError);
+                return fail(500, { error: 'Failed to initialize market session.' });
             }
         }
 
-        const { data: response, error: dbError } = await supabase
-            .rpc('trade_asset', {
-                p_asset_id: assetId,
-                p_shares: shares,
-                p_is_buy: isBuy
-            });
+        const { data: response, error: dbError } = await supabase.rpc('trade_asset', {
+            p_asset_id: assetId,
+            p_shares: shares,
+            p_is_buy: isBuy
+        });
 
-        if (dbError) {
-            console.error("Trade Error:", dbError);
-            return fail(400, { error: dbError.message });
+        if (dbError || !response) {
+            console.error('Trade Error:', dbError);
+            return fail(400, { error: dbError?.message ?? 'Trade failed.' });
         }
+
+        const result = response as unknown as TradeAssetResult;
 
         return {
             success: true,
             isBuy,
             shares,
-            isGuest, 
-            transactionValue: response.transaction_value,
-            newPrice: response.new_price,
-            newBalance: response.new_balance,
-            newShares: response.new_shares
+            isGuest,
+            transactionValue: result.transaction_value,
+            newPrice: result.new_price,
+            newBalance: result.new_balance,
+            newShares: result.new_shares
         };
     }
 };

@@ -3,8 +3,15 @@ import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { getActiveTournaments } from '../tournaments';
 import { authenticateFandom } from '../api-utils';
+import type { Database } from '$lib/models/database.types';
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+    throw new Error('Missing Supabase environment variables in .env');
+}
+
+type ProParticipantInsert = Database['lol']['Tables']['pro_match_participants']['Insert'];
+
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -74,15 +81,15 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
 
             resultStats.raw = playersData.cargoquery.length;
 
-            const formattedParticipants = playersData.cargoquery.map((item: any) => {
+            const formattedParticipants: ProParticipantInsert[] = playersData.cargoquery.map((item: any) => {
                 const p = item.title;
                 return {
-                    match_time: p['DateTime UTC'].replace(' ', 'T') + 'Z',
-                    tournament: p.Tournament || tournamentName,
-                    team: p.Team,
-                    link: p.Link,
-                    champion: p.Champion,
-                    role: p.Role,
+                    match_time: String(p['DateTime UTC'] ?? '').replace(' ', 'T') + 'Z',
+                    tournament: String(p.Tournament || tournamentName),
+                    team: String(p.Team ?? ''),
+                    link: String(p.Link ?? ''),
+                    champion: String(p.Champion ?? ''),
+                    role: String(p.Role ?? ''),
                     kills: parseInt(p.Kills) || 0,
                     deaths: parseInt(p.Deaths) || 0,
                     assists: parseInt(p.Assists) || 0,
@@ -93,7 +100,7 @@ async function fetchParticipantsOnly(tournamentName: string, authCookieString: s
             });
 
             const uniqueParticipants = Array.from(
-                new Map(formattedParticipants.map((p: any) => [`${p.match_time}_${p.link}`, p])).values()
+                new Map(formattedParticipants.map((p) => [`${p.match_time}_${p.link}`, p])).values()
             );
 
             resultStats.unique = uniqueParticipants.length;

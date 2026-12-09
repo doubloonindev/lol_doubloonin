@@ -3,13 +3,13 @@ import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { fetchRiot } from '../api-utils';
+import type { Database } from '$lib/models/database.types';
 
-// 1. Validate environment variables
 if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
     throw new Error('Missing Supabase environment variables in .env');
 }
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');

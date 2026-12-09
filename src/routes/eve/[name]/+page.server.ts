@@ -4,14 +4,26 @@ import { createClient } from '@supabase/supabase-js';
 import { env } from '$env/dynamic/private';
 import type { Actions, PageServerLoad } from './$types';
 import type { DataPoint } from '$lib/types/market';
+import type { Database } from '$lib/models/database.types';
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 interface FactionMeta {
     id: number;
     name: string;
     splash: string;
     accentColor: string;
+}
+
+interface TradeAssetResult {
+    success: boolean;
+    transaction_value: number;
+    tax_paid: number;
+    net_cost: number;
+    new_price: number;
+    new_balance: number;
+    new_shares: number;
+    average_buy_price: number;
 }
 
 const FACTIONS_BY_SLUG: Record<string, FactionMeta> = {
@@ -172,8 +184,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
         sharesOwned = Number(positionRes.data?.shares ?? 0);
     }
 
-    const payoutHistory: DataPoint[] = payoutHistoryRes.data ?? [];
-    const priceHistory: DataPoint[] = priceHistoryRes.data ?? [];
+    const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
+        .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null);
+
+    const priceHistory: DataPoint[] = (priceHistoryRes.data ?? [])
+        .filter((row): row is { recorded_at: string; price: number } => row.recorded_at !== null);
     const currentPayout = currentPayoutRes.data ?? null;
 
     // Single source of truth from eve.current_faction_payouts
@@ -235,18 +250,20 @@ export const actions: Actions = {
             p_is_buy: isBuy
         });
 
-        if (tradeError) {
-            return fail(400, { error: tradeError.message });
+        if (tradeError || !tradeResult) {
+            return fail(400, { error: tradeError?.message ?? 'Trade failed.' });
         }
+
+        const result = tradeResult as unknown as TradeAssetResult;
 
         return {
             success: true,
             isBuy,
             shares,
-            transactionValue: tradeResult.transaction_value,
-            newPrice: tradeResult.new_price,
-            newBalance: tradeResult.new_balance,
-            newShares: tradeResult.new_shares,
+            transactionValue: result.transaction_value,
+            newPrice: result.new_price,
+            newBalance: result.new_balance,
+            newShares: result.new_shares,
             isGuest: user.is_anonymous ?? false
         };
     }

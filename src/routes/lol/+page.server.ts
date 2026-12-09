@@ -54,20 +54,22 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         };
     };
 
-    const marketChamps = data.map((c) => {
-        const livePrice = priceMap.get(c.champion_id) || 1000;
-        return {
-            id: c.champion_id.toString(),
-            apiName: c.champion_name, 
-            displayName: c.champion_alias, 
-            alias: c.champion_alias, 
-            image: getRiotImageUrl(c.champion_name),
-            payout: c.payout || 0,
-            price: livePrice,
-            ladderScore: c.sma_30d_ladder || 0,
-            proScore: c.sma_30d_pro || 0
-        };
-    });
+    const marketChamps = data
+        .filter((c): c is typeof c & { champion_id: number } => c.champion_id !== null)
+        .map((c) => {
+            const livePrice = priceMap.get(c.champion_id) || 1000;
+            return {
+                id: c.champion_id.toString(),
+                apiName: c.champion_name ?? '',
+                displayName: c.champion_alias ?? c.champion_name ?? '',
+                alias: c.champion_alias ?? c.champion_name ?? '',
+                image: getRiotImageUrl(c.champion_name ?? ''),
+                payout: c.payout || 0,
+                price: livePrice,
+                ladderScore: c.sma_30d_ladder || 0,
+                proScore: c.sma_30d_pro || 0
+            };
+        });
 
     marketChamps.sort((a, b) => b.payout - a.payout);
 

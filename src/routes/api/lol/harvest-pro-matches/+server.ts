@@ -3,14 +3,17 @@ import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
 import { getActiveTournaments } from '../tournaments';
 import { authenticateFandom } from '../api-utils';
+import type { Database } from '$lib/models/database.types';
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
+    throw new Error('Missing Supabase environment variables in .env');
+}
+
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
+
+type ProMatchInsert = Database['lol']['Tables']['pro_matches']['Insert'];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function extractCookies(response: Response): string {
-    return response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-}
 
 function parseChampionString(champString: string): string[] {
     if (!champString) return [];
@@ -82,14 +85,14 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
 
             resultStats.raw = rawMatches.length;
 
-            const formattedMatches = rawMatches.map((item: any) => {
+            const formattedMatches: ProMatchInsert[] = rawMatches.map((item: any) => {
                 const match = item.title;
                 return {
-                    tournament: match.Tournament,
-                    match_time: match['DateTime UTC'],
-                    team1: match.Team1,
-                    team2: match.Team2,
-                    win_team: match.WinTeam,
+                    tournament: String(match.Tournament ?? ''),
+                    match_time: String(match['DateTime UTC'] ?? ''),
+                    team1: String(match.Team1 ?? ''),
+                    team2: String(match.Team2 ?? ''),
+                    win_team: String(match.WinTeam ?? ''),
                     team1_picks: parseChampionString(match.Team1Picks),
                     team2_picks: parseChampionString(match.Team2Picks),
                     team1_bans: parseChampionString(match.Team1Bans),
@@ -99,7 +102,7 @@ async function fetchTournamentMatches(tournamentName: string, authCookieString: 
 
             const uniqueMatches = Array.from(
                 new Map(
-                    formattedMatches.map((match: any) => [
+                    formattedMatches.map((match) => [
                         `${match.tournament}_${match.match_time}_${match.team1}`,
                         match
                     ])

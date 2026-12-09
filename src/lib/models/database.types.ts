@@ -12,6 +12,208 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
+  eve: {
+    Tables: {
+      campaign_escrows: {
+        Row: {
+          accumulated_dbln: number
+          amarr_dbln: number
+          caldari_dbln: number
+          campaign_id: number
+          created_at: string | null
+          fob_system_id: number | null
+          fob_system_name: string | null
+          gallente_dbln: number
+          minmatar_dbln: number
+          pirate_faction_id: number
+          status: string
+          updated_at: string | null
+          victim_breakdown: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          accumulated_dbln?: number
+          amarr_dbln?: number
+          caldari_dbln?: number
+          campaign_id: number
+          created_at?: string | null
+          fob_system_id?: number | null
+          fob_system_name?: string | null
+          gallente_dbln?: number
+          minmatar_dbln?: number
+          pirate_faction_id: number
+          status?: string
+          updated_at?: string | null
+          victim_breakdown?: Json | null
+        }
+        Update: {
+          accumulated_dbln?: number
+          amarr_dbln?: number
+          caldari_dbln?: number
+          campaign_id?: number
+          created_at?: string | null
+          fob_system_id?: number | null
+          fob_system_name?: string | null
+          gallente_dbln?: number
+          minmatar_dbln?: number
+          pirate_faction_id?: number
+          status?: string
+          updated_at?: string | null
+          victim_breakdown?: Json | null
+        }
+        Relationships: []
+      }
+      faction_payout_history: {
+        Row: {
+          faction_id: number
+          id: number
+          payout: number
+          recorded_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          faction_id: number
+          id?: number
+          payout: number
+          recorded_at?: string | null
+        }
+        Update: {
+          faction_id?: number
+          id?: number
+          payout?: number
+          recorded_at?: string | null
+        }
+        Relationships: []
+      }
+      faction_stats: {
+        Row: {
+          amarr_systems: number
+          angel_corruption: number | null
+          angel_corruption_threshold: number | null
+          angel_state: string | null
+          angel_suppression: number | null
+          angel_suppression_threshold: number | null
+          caldari_systems: number
+          captured_at: string | null
+          gallente_systems: number
+          guristas_corruption: number | null
+          guristas_corruption_threshold: number | null
+          guristas_state: string | null
+          guristas_suppression: number | null
+          guristas_suppression_threshold: number | null
+          id: number
+          minmatar_systems: number
+        }
+        ComputedFields: never
+        Insert: {
+          amarr_systems: number
+          angel_corruption?: number | null
+          angel_corruption_threshold?: number | null
+          angel_state?: string | null
+          angel_suppression?: number | null
+          angel_suppression_threshold?: number | null
+          caldari_systems: number
+          captured_at?: string | null
+          gallente_systems: number
+          guristas_corruption?: number | null
+          guristas_corruption_threshold?: number | null
+          guristas_state?: string | null
+          guristas_suppression?: number | null
+          guristas_suppression_threshold?: number | null
+          id?: number
+          minmatar_systems: number
+        }
+        Update: {
+          amarr_systems?: number
+          angel_corruption?: number | null
+          angel_corruption_threshold?: number | null
+          angel_state?: string | null
+          angel_suppression?: number | null
+          angel_suppression_threshold?: number | null
+          caldari_systems?: number
+          captured_at?: string | null
+          gallente_systems?: number
+          guristas_corruption?: number | null
+          guristas_corruption_threshold?: number | null
+          guristas_state?: string | null
+          guristas_suppression?: number | null
+          guristas_suppression_threshold?: number | null
+          id?: number
+          minmatar_systems?: number
+        }
+        Relationships: []
+      }
+      warzone_systems: {
+        Row: {
+          corruption_state: number | null
+          name: string
+          occupier_faction_id: number | null
+          owner_faction_id: number | null
+          suppression_state: number | null
+          system_id: number
+          updated_at: string | null
+          x: number
+          y: number
+          z: number
+        }
+        ComputedFields: never
+        Insert: {
+          corruption_state?: number | null
+          name: string
+          occupier_faction_id?: number | null
+          owner_faction_id?: number | null
+          suppression_state?: number | null
+          system_id: number
+          updated_at?: string | null
+          x: number
+          y: number
+          z: number
+        }
+        Update: {
+          corruption_state?: number | null
+          name?: string
+          occupier_faction_id?: number | null
+          owner_faction_id?: number | null
+          suppression_state?: number | null
+          system_id?: number
+          updated_at?: string | null
+          x?: number
+          y?: number
+          z?: number
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      current_faction_payouts: {
+        Row: {
+          daily_payout: number | null
+          escrow_pot: number | null
+          faction_id: number | null
+          faction_type: string | null
+          payout_mode: string | null
+          payout_per_system: number | null
+          raw_payout: number | null
+          stolen_amount: number | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+    }
+    Functions: {
+      bulk_update_warzone_systems: {
+        Args: { payload: Json }
+        Returns: undefined
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   lol: {
     Tables: {
       challengers: {
@@ -23,6 +225,7 @@ export type Database = {
           region: string
           tag_line: string | null
         }
+        ComputedFields: never
         Insert: {
           game_name?: string | null
           last_updated?: string | null
@@ -64,6 +267,7 @@ export type Database = {
           total_points: number | null
           win_count: number | null
         }
+        ComputedFields: never
         Insert: {
           ban_count?: number | null
           champion_alias?: string | null
@@ -129,6 +333,7 @@ export type Database = {
           total_points: number | null
           win_count: number | null
         }
+        ComputedFields: never
         Insert: {
           ban_count?: number | null
           champion_id: number
@@ -174,6 +379,7 @@ export type Database = {
           payout: number
           recorded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           champion_id: number
           id?: number
@@ -203,6 +409,7 @@ export type Database = {
           match_id: string
           team_id: number
         }
+        ComputedFields: never
         Insert: {
           champion_id: number
           inserted_at?: string | null
@@ -242,6 +449,7 @@ export type Database = {
           vision_score: number | null
           win: boolean | null
         }
+        ComputedFields: never
         Insert: {
           assists?: number | null
           champion_id: number
@@ -291,6 +499,7 @@ export type Database = {
           processed: boolean | null
           region: string
         }
+        ComputedFields: never
         Insert: {
           added_time?: string | null
           match_id: string
@@ -311,6 +520,7 @@ export type Database = {
           last_updated: string | null
           puuid: string
         }
+        ComputedFields: never
         Insert: {
           current_riot_id?: string | null
           last_updated?: string | null
@@ -330,24 +540,29 @@ export type Database = {
           cs: number | null
           damage_to_champions: number | null
           deaths: number | null
+          id: string
+          inserted_at: string | null
           kills: number | null
           link: string
           match_time: string
-          player_win: boolean
+          player_win: boolean | null
           role: string
           team: string
           tournament: string | null
         }
+        ComputedFields: never
         Insert: {
           assists?: number | null
           champion: string
           cs?: number | null
           damage_to_champions?: number | null
           deaths?: number | null
+          id?: string
+          inserted_at?: string | null
           kills?: number | null
           link: string
           match_time: string
-          player_win: boolean
+          player_win?: boolean | null
           role: string
           team: string
           tournament?: string | null
@@ -358,10 +573,12 @@ export type Database = {
           cs?: number | null
           damage_to_champions?: number | null
           deaths?: number | null
+          id?: string
+          inserted_at?: string | null
           kills?: number | null
           link?: string
           match_time?: string
-          player_win?: boolean
+          player_win?: boolean | null
           role?: string
           team?: string
           tournament?: string | null
@@ -382,6 +599,7 @@ export type Database = {
           tournament: string
           win_team: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           inserted_at?: string | null
@@ -425,78 +643,7 @@ export type Database = {
           top_players: Json | null
           top_teams: Json | null
         }
-        Relationships: []
-      }
-      ml_blue_red_matchups: {
-        Row: {
-          assist_diff: number | null
-          blue_champion: string | null
-          blue_player: string | null
-          blue_team: string | null
-          blue_win: boolean | null
-          cs_diff: number | null
-          death_diff: number | null
-          dmg_diff: number | null
-          kill_diff: number | null
-          match_time: string | null
-          red_champion: string | null
-          red_player: string | null
-          red_team: string | null
-          role: string | null
-          tournament: string | null
-        }
-        Relationships: []
-      }
-      ml_training_dataset: {
-        Row: {
-          blue_team: string | null
-          blue_top_player: string | null
-          blue_top_rolling_cs: number | null
-          blue_top_rolling_kills: number | null
-          id: string | null
-          match_time: string | null
-          red_team: string | null
-          red_top_player: string | null
-          red_top_rolling_cs: number | null
-          red_top_rolling_kills: number | null
-          tournament: string | null
-        }
-        Relationships: []
-      }
-      player_rolling_stats: {
-        Row: {
-          match_id: string | null
-          match_time: string | null
-          player_name: string | null
-          role: string | null
-          rolling_cs: number | null
-          rolling_kills: number | null
-          team_name: string | null
-        }
-        Relationships: []
-      }
-      pro_lane_matchups: {
-        Row: {
-          loser_assists: number | null
-          loser_champion: string | null
-          loser_cs: number | null
-          loser_damage: number | null
-          loser_deaths: number | null
-          loser_kills: number | null
-          loser_name: string | null
-          loser_team: string | null
-          match_time: string | null
-          role: string | null
-          tournament: string | null
-          winner_assists: number | null
-          winner_champion: string | null
-          winner_cs: number | null
-          winner_damage: number | null
-          winner_deaths: number | null
-          winner_kills: number | null
-          winner_name: string | null
-          winner_team: string | null
-        }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -505,7 +652,10 @@ export type Database = {
         Args: { end_ms: number; start_ms: number }
         Returns: undefined
       }
-      check_pipeline_heartbeat: { Args: never; Returns: undefined }
+      check_pipeline_heartbeat: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       get_market_movers: {
         Args: { p_hours_back?: number }
         Returns: {
@@ -517,7 +667,7 @@ export type Database = {
         }[]
       }
       get_reddit_leaderboard: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           champion_alias: string
           champion_id: number
@@ -527,6 +677,21 @@ export type Database = {
           rank_change: number
           top_players: Json
           total_points: number
+        }[]
+      }
+      get_team_matches_for_champion: {
+        Args: { p_champion_name: string; p_team_names: string[] }
+        Returns: {
+          action: string
+          kda: string
+          match_date: string
+          opponent: string
+          player_name: string
+          points: number
+          result: string
+          sort_time: string
+          team_name: string
+          tournament: string
         }[]
       }
     }
@@ -545,6 +710,7 @@ export type Database = {
           last_updated: string
           payout_pool: number
         }
+        ComputedFields: never
         Insert: {
           id: number
           last_updated?: string
@@ -569,6 +735,7 @@ export type Database = {
           odometer_last_updated_at: string | null
           payout_rate_per_second: number | null
         }
+        ComputedFields: never
         Insert: {
           asset_id?: string
           category: string
@@ -601,6 +768,7 @@ export type Database = {
           price: number
           recorded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           game_namespace: string
@@ -625,6 +793,7 @@ export type Database = {
           new_player_claimed: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           current_streak?: number
@@ -650,6 +819,7 @@ export type Database = {
           shares: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           average_buy_price?: number
@@ -690,6 +860,7 @@ export type Database = {
           created_at: string
           game_namespace: string
           id: string
+          net_value: number | null
           price_per_share: number
           shares: number
           tax_amount: number
@@ -698,12 +869,14 @@ export type Database = {
           transaction_type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           asset_id: string
           asset_name?: string | null
           created_at?: string
           game_namespace: string
           id?: string
+          net_value?: number | null
           price_per_share: number
           shares: number
           tax_amount?: number
@@ -718,6 +891,7 @@ export type Database = {
           created_at?: string
           game_namespace?: string
           id?: string
+          net_value?: number | null
           price_per_share?: number
           shares?: number
           tax_amount?: number
@@ -735,6 +909,7 @@ export type Database = {
           id: string
           pending_payout: number
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           created_at?: string
@@ -754,15 +929,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      claim_streak_bonus: { Args: never; Returns: Json }
-      claim_yield: { Args: never; Returns: Json }
+      claim_streak_bonus: { Args: Record<PropertyKey, never>; Returns: Json }
+      claim_yield: { Args: Record<PropertyKey, never>; Returns: Json }
       get_current_asset_odometer: {
         Args: { p_asset_id: string }
         Returns: number
       }
       get_user_dashboard_stats: { Args: { p_user_id: string }; Returns: Json }
-      liquidate_abandoned_guests: { Args: never; Returns: number }
-      process_unprocessed_taxes: { Args: never; Returns: Json }
+      liquidate_abandoned_guests: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      process_unprocessed_taxes: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       sync_user_yield: { Args: { p_user_id: string }; Returns: number }
       trade_asset: {
         Args: { p_asset_id: string; p_is_buy: boolean; p_shares: number }
@@ -896,6 +1077,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  eve: {
+    Enums: {},
+  },
   lol: {
     Enums: {},
   },

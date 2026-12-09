@@ -2,12 +2,13 @@
 import { json, type RequestEvent } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '$lib/models/database.types';
 
 if (!env.SUPABASE_URL || !env.SUPABASE_KEY) {
     throw new Error('Missing Supabase environment variables in .env');
 }
 
-const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_KEY);
+const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY);
 
 // EVE Online Faction IDs
 const FACTIONS = {
@@ -25,10 +26,15 @@ export async function GET({ request }: RequestEvent) {
         const startTime = performance.now();
         console.log("⚙️ Syncing EVE Online Warzone and Insurgency data...");
 
+        const noCacheInit: RequestInit = {
+            cache: 'no-store',
+            headers: { 'Cache-Control': 'no-cache' }
+        };
+
         const [statusRes, insurgencyRes, esiFwRes] = await Promise.all([
-            fetch('https://www.eveonline.com/api/warzone/status'),
-            fetch('https://www.eveonline.com/api/warzone/insurgency'),
-            fetch('https://esi.evetech.net/latest/fw/systems/')
+            fetch('https://www.eveonline.com/api/warzone/status', noCacheInit),
+            fetch('https://www.eveonline.com/api/warzone/insurgency', noCacheInit),
+            fetch('https://esi.evetech.net/latest/fw/systems/', noCacheInit)
         ]);
 
         if (!statusRes.ok || !insurgencyRes.ok || !esiFwRes.ok) {
@@ -51,13 +57,28 @@ export async function GET({ request }: RequestEvent) {
             else if (sys.ownerFaction === FACTIONS.GALLENTE) gallenteCount++;
         }
 
-        // ---------------------------------------------------------
+       // ---------------------------------------------------------
         // 2. Parse Pirate Insurgency States & Escrows
         // ---------------------------------------------------------
         const fwSystemMap = new Map();
         for (const sys of fwSystems) {
             fwSystemMap.set(sys.solar_system_id, sys);
         }
+
+        // Fetch existing active campaigns before parsing to guard against stale CDN snapshots
+        const { data: existingCampaigns, error: existingErr } = await supabase
+            .schema('eve')
+            .from('campaign_escrows')
+            .select('campaign_id, status, victim_breakdown')
+            .eq('status', 'ACTIVE');
+
+        if (existingErr) {
+            console.error('⚠️ Failed to fetch existing active campaigns:', existingErr);
+        }
+
+        const existingMap = new Map(
+            (existingCampaigns ?? []).map((c) => [c.campaign_id, c])
+        );
 
         const defaultInsurgencyState = { state: null, corrThresh: null, suppThresh: null, corrScore: 0, suppScore: 0 };
         let angel = { ...defaultInsurgencyState };
@@ -68,7 +89,7 @@ export async function GET({ request }: RequestEvent) {
         for (const campaign of insurgencyData) {
             let currentCorrScore = 0;
             let currentSuppScore = 0;
-            const victimBreakdown: Record<string, number> = {};
+            let victimBreakdown: Record<string, number> = {};
 
             if (campaign.insurgencies) {
                 for (const sys of campaign.insurgencies) {
@@ -99,6 +120,19 @@ export async function GET({ request }: RequestEvent) {
                         currentSuppScore++;
                     }
                 }
+            }
+
+            // Guard against stale EVE CDN cache rolling back corrupted systems mid-campaign
+            const prev = existingMap.get(campaign.campaignId);
+            const prevVictims = (prev?.victim_breakdown ?? {}) as Record<string, number>;
+            const prevCorrScore = Object.values(prevVictims).reduce((a, b) => a + Number(b || 0), 0);
+
+            if (prev && campaign.state === 'ACTIVE' && currentCorrScore < prevCorrScore) {
+                console.warn(
+                    `⚠️ Stale CDN cache detected for campaign ${campaign.campaignId} (${prevCorrScore} -> ${currentCorrScore}); keeping previous victims.`
+                );
+                currentCorrScore = prevCorrScore;
+                victimBreakdown = { ...prevVictims };
             }
 
             const parsedData = {
@@ -284,7 +318,14 @@ export async function GET({ request }: RequestEvent) {
                 // Map current daily bleed rates for extra context
                 const dailyRate = new Map<number, number>();
                 for (const p of currentPayouts ?? []) {
-    dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
+
+    // Map current daily bleed rates for extra context
+                const dailyRate = new Map<number, number>();
+                for (const p of currentPayouts ?? []) {
+                    if (p.faction_id !== null) {
+                        dailyRate.set(p.faction_id, Number(p.stolen_amount || 0));
+                    }
+                }
 }
 
                 const fmt = (val: number) => val.toFixed(2);
