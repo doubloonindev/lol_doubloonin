@@ -17,6 +17,9 @@ const FACTIONS = {
     ANGEL: 500011
 } as const;
 
+// Flat daily escrow siphon rate (DBLN/day) per fully corrupted system
+const SIPHON_PER_SYSTEM = 5;
+
 export async function GET({ request }: RequestEvent) {
     const authHeader = request.headers.get('Authorization');
     if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
@@ -308,7 +311,7 @@ export async function GET({ request }: RequestEvent) {
                         supabase
                             .schema('eve')
                             .from('current_faction_payouts')
-                            .select('faction_id, stolen_amount, raw_payout, daily_payout, payout_per_system')
+                            .select('faction_id, stolen_amount, raw_payout, daily_payout')
                     ]);
 
                 if (escrowFetchErr) throw escrowFetchErr;
@@ -348,7 +351,7 @@ export async function GET({ request }: RequestEvent) {
                     }
                 }
 
-                // Map current daily bleed rates for extra context
+                // Map current daily bleed rates for extra context (flat 5 DBLN/system/day)
                 const dailyRate = new Map<number, number>();
                 for (const p of currentPayouts ?? []) {
                     if (p.faction_id === null) continue;
@@ -356,7 +359,7 @@ export async function GET({ request }: RequestEvent) {
                     const explicitStolen = Math.abs(Number(p.stolen_amount || 0));
                     const diffStolen = Math.max(0, Number(p.raw_payout || 0) - Number(p.daily_payout || 0));
                     const victimCount = corruptedSystemsByFaction.get(p.faction_id) || 0;
-                    const derivedStolen = victimCount * Number(p.payout_per_system || 0);
+                    const derivedStolen = victimCount * SIPHON_PER_SYSTEM;
 
                     const rate = explicitStolen > 0 ? explicitStolen : diffStolen > 0 ? diffStolen : derivedStolen;
                     dailyRate.set(p.faction_id, rate);

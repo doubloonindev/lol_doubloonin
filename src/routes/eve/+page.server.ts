@@ -25,8 +25,18 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         console.error('Failed to fetch campaign escrows:', escrowsRes.error);
     }
 
+    const systems = (systemsRes.data ?? [])
+        .filter((sys): sys is typeof sys & { owner_faction_id: number } => sys.owner_faction_id !== null)
+        .map((sys) => ({
+            ...sys,
+            owner_faction_id: sys.owner_faction_id,
+            occupier_faction_id: sys.occupier_faction_id ?? sys.owner_faction_id,
+            corruption_state: sys.corruption_state ?? 0,
+            suppression_state: sys.suppression_state ?? 0
+        }));
+
     return {
-        warzoneSystems: systemsRes.data ?? [],
+        warzoneSystems: systems,
         escrows: escrowsRes.data ?? []
     };
 };
