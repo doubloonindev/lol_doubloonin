@@ -86,11 +86,13 @@ export async function GET({ request }: RequestEvent) {
             fwSystemMap.set(sys.solar_system_id, sys);
         }
 
-        // Fetch existing active campaigns before parsing to guard against stale CDN snapshots
+        // Fetch existing active campaigns (including pot balances for settlement alerts & stale CDN checks)
         const { data: existingCampaigns, error: existingErr } = await supabase
             .schema('eve')
             .from('campaign_escrows')
-            .select('campaign_id, status, victim_breakdown')
+            .select(
+                'campaign_id, pirate_faction_id, fob_system_name, status, victim_breakdown, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln'
+            )
             .eq('status', 'ACTIVE');
 
         if (existingErr) {
@@ -120,7 +122,12 @@ export async function GET({ request }: RequestEvent) {
                 for (const sys of campaign.insurgencies) {
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
 
-                    if (sys.corruptionPercentage === 100 && sys.corruptionState === 5) {
+                    const isFullyCorrupted =
+                        sys.corruptionState === 5 || Number(sys.corruptionPercentage ?? 0) >= 100;
+                    const isFullySuppressed =
+                        sys.suppressionState === 5 || Number(sys.suppressionPercentage ?? 0) >= 100;
+
+                    if (isFullyCorrupted) {
                         currentCorrScore++;
 
                         const fwSys = fwSystemMap.get(sysId);
@@ -141,7 +148,7 @@ export async function GET({ request }: RequestEvent) {
                         }
                     }
 
-                    if (sys.suppressionPercentage === 100 && sys.suppressionState === 5) {
+                    if (isFullySuppressed) {
                         currentSuppScore++;
                     }
                 }
@@ -217,24 +224,33 @@ export async function GET({ request }: RequestEvent) {
             }
 
             // Pirate Corruption & Suppression
-            if (lastStats.angel_corruption !== angel.corrScore) {
-                changes.push(`**Angel Cartel Corruption:** ${lastStats.angel_corruption} ➡️ **${angel.corrScore}**`);
+            const prevAngelCorr = lastStats.angel_corruption ?? 0;
+            const prevAngelSupp = lastStats.angel_suppression ?? 0;
+            const prevGuristasCorr = lastStats.guristas_corruption ?? 0;
+            const prevGuristasSupp = lastStats.guristas_suppression ?? 0;
+
+            if (prevAngelCorr !== angel.corrScore) {
+                const thresh = angel.corrThresh ? ` *(${angel.corrScore}/${angel.corrThresh} to win)*` : '';
+                changes.push(`**Angel Cartel Corruption:** ${prevAngelCorr} ➡️ **${angel.corrScore}**${thresh}`);
             }
-            if (lastStats.angel_suppression !== angel.suppScore) {
-                changes.push(`**Angel Cartel Suppression:** ${lastStats.angel_suppression} ➡️ **${angel.suppScore}**`);
+            if (prevAngelSupp !== angel.suppScore) {
+                const thresh = angel.suppThresh ? ` *(${angel.suppScore}/${angel.suppThresh} to suppress)*` : '';
+                changes.push(`**Angel Cartel Suppression:** ${prevAngelSupp} ➡️ **${angel.suppScore}**${thresh}`);
             }
             if (lastStats.angel_state !== angel.state) {
                 changes.push(`**Angel Insurgency State:** ${lastStats.angel_state} ➡️ **${angel.state}**`);
             }
 
-            if (lastStats.guristas_corruption !== guristas.corrScore) {
+            if (prevGuristasCorr !== guristas.corrScore) {
+                const thresh = guristas.corrThresh ? ` *(${guristas.corrScore}/${guristas.corrThresh} to win)*` : '';
                 changes.push(
-                    `**Guristas Pirates Corruption:** ${lastStats.guristas_corruption} ➡️ **${guristas.corrScore}**`
+                    `**Guristas Pirates Corruption:** ${prevGuristasCorr} ➡️ **${guristas.corrScore}**${thresh}`
                 );
             }
-            if (lastStats.guristas_suppression !== guristas.suppScore) {
+            if (prevGuristasSupp !== guristas.suppScore) {
+                const thresh = guristas.suppThresh ? ` *(${guristas.suppScore}/${guristas.suppThresh} to suppress)*` : '';
                 changes.push(
-                    `**Guristas Pirates Suppression:** ${lastStats.guristas_suppression} ➡️ **${guristas.suppScore}**`
+                    `**Guristas Pirates Suppression:** ${prevGuristasSupp} ➡️ **${guristas.suppScore}**${thresh}`
                 );
             }
             if (lastStats.guristas_state !== guristas.state) {
@@ -254,7 +270,7 @@ export async function GET({ request }: RequestEvent) {
         }
 
         // ---------------------------------------------------------
-        // 3. Upsert into campaign_escrows FIRST (so the trigger reads fresh victims)
+        // 3. Upsert into campaign_escrows FIRST (triggers settlement/rollover on status change)
         // ---------------------------------------------------------
         const campaignsToUpsert = Array.from(campaignsMap.values());
 
@@ -265,6 +281,66 @@ export async function GET({ request }: RequestEvent) {
                 .upsert(campaignsToUpsert, { onConflict: 'campaign_id' });
 
             if (escrowError) throw escrowError;
+
+            // Announce any ACTIVE campaign that just transitioned to a terminal state
+            try {
+                for (const upserted of campaignsToUpsert) {
+                    const prev = existingMap.get(upserted.campaign_id);
+                    if (!prev || prev.status !== 'ACTIVE' || !upserted.status || upserted.status === 'ACTIVE') {
+                        continue;
+                    }
+
+                    const pirateName =
+                        prev.pirate_faction_id === FACTIONS.ANGEL ? 'Angel Cartel' : 'Guristas Pirates';
+                    const fobLabel = prev.fob_system_name ? ` (${prev.fob_system_name})` : '';
+                    const totalPot = Number(prev.accumulated_dbln || 0).toFixed(2);
+
+                    if (upserted.status === 'PIRATE_VICTORY') {
+                        await sendDiscordAlert({
+                            channel: 'eve',
+                            title: `🏴‍☠️ Insurgency Victory: ${pirateName}${fobLabel}`,
+                            description: `**${totalPot} DBLN/share** has been credited to **${pirateName}** shareholders!`,
+                            color: DISCORD_COLORS.CRIMSON,
+                            footer: 'doubloon.in Escrow Settlement'
+                        });
+                    } else if (upserted.status === 'ANTI_PIRATE_VICTORY') {
+                        const refunds = [
+                            Number(prev.amarr_dbln || 0) > 0
+                                ? `• **Amarr Empire:** +${Number(prev.amarr_dbln).toFixed(2)} DBLN/share`
+                                : null,
+                            Number(prev.minmatar_dbln || 0) > 0
+                                ? `• **Minmatar Republic:** +${Number(prev.minmatar_dbln).toFixed(2)} DBLN/share`
+                                : null,
+                            Number(prev.caldari_dbln || 0) > 0
+                                ? `• **Caldari State:** +${Number(prev.caldari_dbln).toFixed(2)} DBLN/share`
+                                : null,
+                            Number(prev.gallente_dbln || 0) > 0
+                                ? `• **Gallente Federation:** +${Number(prev.gallente_dbln).toFixed(2)} DBLN/share`
+                                : null
+                        ].filter(Boolean);
+
+                        await sendDiscordAlert({
+                            channel: 'eve',
+                            title: `🛡️ Insurgency Suppressed: ${pirateName}${fobLabel}`,
+                            description:
+                                `Siphoned escrow (**${totalPot} DBLN/share**) has been refunded to victim empire shareholders:\n\n` +
+                                (refunds.join('\n') || '• No funds accrued in escrow'),
+                            color: DISCORD_COLORS.SUCCESS,
+                            footer: 'doubloon.in Escrow Settlement'
+                        });
+                    } else if (upserted.status === 'NO_WINNER') {
+                        await sendDiscordAlert({
+                            channel: 'eve',
+                            title: `⏳ Insurgency Expired (No Winner): ${pirateName}${fobLabel}`,
+                            description: `**${totalPot} DBLN/share** remains in escrow and will roll over into the next **${pirateName}** insurgency.`,
+                            color: DISCORD_COLORS.WARNING,
+                            footer: 'doubloon.in Escrow Settlement'
+                        });
+                    }
+                }
+            } catch (settlementDiscordErr: any) {
+                console.error(`⚠️ Settlement Discord notification error: ${settlementDiscordErr.message}`);
+            }
         }
 
         // ---------------------------------------------------------
@@ -311,7 +387,7 @@ export async function GET({ request }: RequestEvent) {
                         supabase
                             .schema('eve')
                             .from('current_faction_payouts')
-                            .select('faction_id, stolen_amount, raw_payout, daily_payout')
+                            .select('faction_id, stolen_amount')
                     ]);
 
                 if (escrowFetchErr) throw escrowFetchErr;
@@ -356,12 +432,13 @@ export async function GET({ request }: RequestEvent) {
                 for (const p of currentPayouts ?? []) {
                     if (p.faction_id === null) continue;
 
-                    const explicitStolen = Math.abs(Number(p.stolen_amount || 0));
-                    const diffStolen = Math.max(0, Number(p.raw_payout || 0) - Number(p.daily_payout || 0));
                     const victimCount = corruptedSystemsByFaction.get(p.faction_id) || 0;
                     const derivedStolen = victimCount * SIPHON_PER_SYSTEM;
+                    const rate =
+                        p.stolen_amount !== null && p.stolen_amount !== undefined
+                            ? Math.abs(Number(p.stolen_amount))
+                            : derivedStolen;
 
-                    const rate = explicitStolen > 0 ? explicitStolen : diffStolen > 0 ? diffStolen : derivedStolen;
                     dailyRate.set(p.faction_id, rate);
                 }
 

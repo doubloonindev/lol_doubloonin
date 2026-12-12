@@ -26,6 +26,8 @@ export type Database = {
           gallente_dbln: number
           minmatar_dbln: number
           pirate_faction_id: number
+          rolled_over_to_campaign_id: number | null
+          settled_at: string | null
           status: string
           updated_at: string | null
           victim_breakdown: Json | null
@@ -42,6 +44,8 @@ export type Database = {
           gallente_dbln?: number
           minmatar_dbln?: number
           pirate_faction_id: number
+          rolled_over_to_campaign_id?: number | null
+          settled_at?: string | null
           status?: string
           updated_at?: string | null
           victim_breakdown?: Json | null
@@ -57,6 +61,8 @@ export type Database = {
           gallente_dbln?: number
           minmatar_dbln?: number
           pirate_faction_id?: number
+          rolled_over_to_campaign_id?: number | null
+          settled_at?: string | null
           status?: string
           updated_at?: string | null
           victim_breakdown?: Json | null
@@ -142,6 +148,48 @@ export type Database = {
           minmatar_systems?: number
         }
         Relationships: []
+      }
+      user_escrow_payouts: {
+        Row: {
+          campaign_id: number
+          created_at: string
+          dbln_per_share: number
+          faction_id: number
+          id: number
+          shares_held: number
+          total_dbln: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: number
+          created_at?: string
+          dbln_per_share: number
+          faction_id: number
+          id?: never
+          shares_held: number
+          total_dbln: number
+          user_id: string
+        }
+        Update: {
+          campaign_id?: number
+          created_at?: string
+          dbln_per_share?: number
+          faction_id?: number
+          id?: never
+          shares_held?: number
+          total_dbln?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_escrow_payouts_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_escrows"
+            referencedColumns: ["campaign_id"]
+          },
+        ]
       }
       warzone_systems: {
         Row: {

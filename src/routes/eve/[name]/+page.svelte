@@ -51,11 +51,10 @@
     {/snippet}
 
     {#snippet belowTerminal()}
-        {#if data.isPirate}
-            <PirateCampaignHistory
-                factionId={data.factionId}
-                campaigns={data.recentCampaigns}
-            />
-        {/if}
+        <PirateCampaignHistory
+            factionId={data.factionId}
+            campaigns={data.recentCampaigns}
+            sharesOwned={data.userFinance.sharesOwned}
+        />
     {/snippet}
 </AssetDetailsTemplate>

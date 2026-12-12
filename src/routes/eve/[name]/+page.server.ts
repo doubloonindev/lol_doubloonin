@@ -60,6 +60,18 @@ const FACTIONS_BY_SLUG: Record<string, FactionMeta> = {
     }
 };
 
+const EMPIRE_COL_MAP: Record<number, 'caldari_dbln' | 'minmatar_dbln' | 'amarr_dbln' | 'gallente_dbln'> = {
+    500001: 'caldari_dbln',
+    500002: 'minmatar_dbln',
+    500003: 'amarr_dbln',
+    500004: 'gallente_dbln'
+};
+
+const CAMPAIGN_SELECT_COLS =
+    'campaign_id, pirate_faction_id, fob_system_name, status, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, created_at';
+
+const CAMPAIGN_STATUSES = ['ACTIVE', 'PIRATE_VICTORY', 'ANTI_PIRATE_VICTORY', 'NO_WINNER'];
+
 export const load: PageServerLoad = async ({ params, locals: { supabase, safeGetSession } }) => {
     const slug = params.name.toLowerCase();
     const meta = FACTIONS_BY_SLUG[slug];
@@ -70,6 +82,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
 
     const factionId = meta.id;
     const isPirate = factionId === 500010 || factionId === 500011;
+    const empireCol = EMPIRE_COL_MAP[factionId];
 
     const { session, user } = await safeGetSession();
 
@@ -127,14 +140,21 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
             ? supabase
                   .schema('eve')
                   .from('campaign_escrows')
-                  .select(
-                      'campaign_id, pirate_faction_id, fob_system_name, status, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, created_at'
-                  )
+                  .select(CAMPAIGN_SELECT_COLS)
                   .eq('pirate_faction_id', factionId)
-                  .in('status', ['PIRATE_VICTORY', 'ANTI_PIRATE_VICTORY', 'NO_WINNER'])
+                  .in('status', CAMPAIGN_STATUSES)
                   .order('created_at', { ascending: false })
-                  .limit(3)
-            : Promise.resolve({ data: [], error: null })
+                  .limit(4)
+            : empireCol
+              ? supabase
+                    .schema('eve')
+                    .from('campaign_escrows')
+                    .select(CAMPAIGN_SELECT_COLS)
+                    .gt(empireCol, 0)
+                    .in('status', CAMPAIGN_STATUSES)
+                    .order('created_at', { ascending: false })
+                    .limit(4)
+              : Promise.resolve({ data: [], error: null })
     ]);
 
     if (systemsRes.error) {
@@ -148,12 +168,17 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
 
     const marketAssetId = assetRes.data?.asset_id ?? null;
 
-    // 2. Fetch logged-in user's wallet balance and shares owned for this faction
+    // 2. Fetch logged-in user's wallet balance, shares owned, and settled escrow receipts
     let balance = 0;
     let sharesOwned = 0;
+    let userEscrowPayouts: Array<{
+        campaign_id: number;
+        shares_held: number;
+        total_dbln: number;
+    }> = [];
 
     if (user) {
-        const [walletRes, positionRes] = await Promise.all([
+        const [walletRes, positionRes, escrowReceiptsRes] = await Promise.all([
             supabase
                 .from('user_wallets')
                 .select('balance')
@@ -167,17 +192,30 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
                       .eq('user_id', user.id)
                       .eq('asset_id', marketAssetId)
                       .maybeSingle()
-                : Promise.resolve({ data: null, error: null })
+                : Promise.resolve({ data: null, error: null }),
+
+            supabase
+                .schema('eve')
+                .from('user_escrow_payouts')
+                .select('campaign_id, shares_held, total_dbln')
+                .eq('user_id', user.id)
+                .eq('faction_id', factionId)
         ]);
 
         if (walletRes.error) console.error('Error loading user_wallets:', walletRes.error);
         if (positionRes.error) console.error('Error loading user_holdings:', positionRes.error);
+        if (escrowReceiptsRes.error) console.error('Error loading user_escrow_payouts:', escrowReceiptsRes.error);
 
         balance = Number(walletRes.data?.balance ?? 0);
         sharesOwned = Number(positionRes.data?.shares ?? 0);
+        userEscrowPayouts = (escrowReceiptsRes.data ?? []).map((r) => ({
+            campaign_id: r.campaign_id,
+            shares_held: Number(r.shares_held),
+            total_dbln: Number(r.total_dbln)
+        }));
     }
 
-const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
+    const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
         .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null);
 
     const priceHistory: DataPoint[] = (priceHistoryRes.data ?? [])
@@ -203,6 +241,7 @@ const payoutHistory: DataPoint[] = (payoutHistoryRes.data ?? [])
         pendingPayout: currentPayout,
         activeEscrows: activeEscrowRes.data ?? [],
         recentCampaigns,
+        userEscrowPayouts,
 
         faction: {
             id: factionId,
