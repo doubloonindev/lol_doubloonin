@@ -19,3 +19,14 @@ export type DataPoint = {
     recorded_at: string;
     [key: string]: any;
 };
+
+    export interface ChestContributor {
+        id: string;
+        name: string;
+        category?: string;
+        sourceType: 'escrow_payout' | 'daily_yield';
+        dailyRate?: number;
+        chestAmount: number;
+        subtitle?: string;
+        accentColor?: string;
+    };

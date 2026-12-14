@@ -123,9 +123,9 @@ export async function GET({ request }: RequestEvent) {
                     const sysId = sys.solarSystem?.solarSystemId || sys.solarSystem?.id || sys.solarSystemId;
 
                     const isFullyCorrupted =
-                        sys.corruptionState === 5 || Number(sys.corruptionPercentage ?? 0) >= 100;
+                        Number(sys.corruptionPercentage ?? 0) >= 100 || Boolean(sys.corruptionDate);
                     const isFullySuppressed =
-                        sys.suppressionState === 5 || Number(sys.suppressionPercentage ?? 0) >= 100;
+                        Number(sys.suppressionPercentage ?? 0) >= 100 || Boolean(sys.suppressionDate);
 
                     if (isFullyCorrupted) {
                         currentCorrScore++;

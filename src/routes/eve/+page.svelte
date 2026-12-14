@@ -2,13 +2,10 @@
 <script lang="ts">
     import WarzoneMap from '$lib/features/eve/WarzoneMap.svelte';
 
-
-    // Accept data from a +page.server.ts file (which we will wire up next)
     let { data } = $props();
     let escrows = $derived(data.escrows ?? []);
-
-    // Fallback to an empty array so the page doesn't crash before the server file is ready
     let systems = $derived(data?.warzoneSystems || []);
+    let payouts = $derived(data?.payouts ?? []);
 </script>
 
 <div class="eve-dashboard">
@@ -22,7 +19,7 @@
             <h2>Campaign Escrows</h2>
             <p>Escrow data will load here soon...</p>
         </div>
-        
+
         <div class="card">
             <h2>System Control</h2>
             <p>Faction stats will load here soon...</p>
@@ -32,7 +29,7 @@
     <div class="map-section">
         <h2>Live Warzone Map</h2>
         {#if systems.length > 0}
-            <WarzoneMap {systems} {escrows} />
+            <WarzoneMap {systems} {escrows} {payouts} />
         {:else}
             <p class="placeholder-text">Loading warzone topology...</p>
         {/if}

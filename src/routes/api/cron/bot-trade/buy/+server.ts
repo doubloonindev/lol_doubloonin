@@ -66,7 +66,11 @@ export async function GET({ request }: RequestEvent) {
         }
 
         // 3. Scan Market (LoL + EVE)
-        console.log('📊 Scanning market assets for best yield...');
+        const currentMinute = new Date().getUTCMinutes();
+        const isOddMinute = currentMinute % 2 === 1;
+        const strategyLabel = isOddMinute ? 'Best Yield' : 'Random Pick';
+
+        console.log(`📊 Scanning market assets (Minute :${String(currentMinute).padStart(2, '0')} — ${strategyLabel})...`);
         const { data: assets, error: assetError } = await supabase
             .from('market_assets')
             .select('asset_id, category, name, current_price, payout_rate_per_second')
@@ -77,29 +81,39 @@ export async function GET({ request }: RequestEvent) {
             throw new Error('Failed to fetch market assets or no assets available.');
         }
 
-        let bestAsset = assets[0];
-        let bestRatio = -Infinity;
-
-        for (const asset of assets) {
+        const getYieldRatio = (asset: (typeof assets)[number]) => {
             const dailyPayout = (asset.payout_rate_per_second || 0) * 86400;
-            const ratio = dailyPayout / (asset.current_price || 1);
+            return dailyPayout / (asset.current_price || 1);
+        };
 
-            if (ratio > bestRatio) {
-                bestRatio = ratio;
-                bestAsset = asset;
+        let targetAsset = assets[0];
+        let targetRatio = getYieldRatio(targetAsset);
+
+        if (isOddMinute) {
+            targetRatio = -Infinity;
+            for (const asset of assets) {
+                const ratio = getYieldRatio(asset);
+                if (ratio > targetRatio) {
+                    targetRatio = ratio;
+                    targetAsset = asset;
+                }
             }
+        } else {
+            const randomIndex = Math.floor(Math.random() * assets.length);
+            targetAsset = assets[randomIndex];
+            targetRatio = getYieldRatio(targetAsset);
         }
 
         console.log(
-            `🎯 Target Locked: [${bestAsset.category}] ${bestAsset.name} at ${bestAsset.current_price} (Ratio: ${bestRatio.toFixed(4)})`
+            `🎯 Target Locked (${strategyLabel}): [${targetAsset.category}] ${targetAsset.name} at ${targetAsset.current_price} (Ratio: ${targetRatio.toFixed(4)})`
         );
 
         const sharesToBuy = 1;
 
-        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of ${bestAsset.name}...`);
+        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of ${targetAsset.name}...`);
 
         const { error: tradeError } = await supabase.rpc('trade_asset', {
-            p_asset_id: bestAsset.asset_id,
+            p_asset_id: targetAsset.asset_id,
             p_is_buy: true,
             p_shares: sharesToBuy
         });
@@ -108,16 +122,17 @@ export async function GET({ request }: RequestEvent) {
 
         console.log('✅ Trade executed successfully!');
 
-        const totalCost = sharesToBuy * (bestAsset.current_price || 1);
+        const totalCost = sharesToBuy * (targetAsset.current_price || 1);
         await sendDiscordAlert({
             channel: 'auto_trading',
-            title: '🤖 Bot Trade Executed',
-            description: `**Action:** Bought ${sharesToBuy}x ${bestAsset.name} (\`${bestAsset.category}\`)\n**Cost:** ${totalCost} (${bestAsset.current_price}/share)\n**Yield Ratio:** ${bestRatio.toFixed(4)}`,
+            title: `🤖 Bot Trade Executed (${strategyLabel})`,
+            description: `**Action:** Bought ${sharesToBuy}x ${targetAsset.name} (\`${targetAsset.category}\`)\n**Cost:** ${totalCost} (${targetAsset.current_price}/share)\n**Yield Ratio:** ${targetRatio.toFixed(4)}`,
             color: DISCORD_COLORS.SUCCESS
         });
 
         return json({
             success: true,
+            strategy: strategyLabel,
             message: 'Bot trade executed successfully'
         });
     } catch (error: any) {

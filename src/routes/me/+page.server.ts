@@ -1,6 +1,7 @@
 // src/routes/me/+page.server.ts
 import { redirect, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
+import type { ChestContributor } from '$lib/types/market';
 
 interface ClaimYieldResult {
     claimed_amount: number;
@@ -14,6 +15,15 @@ interface ClaimStreakResult {
     new_balance: number;
 }
 
+const EVE_FACTION_META: Record<number, { name: string; color: string; isPirate: boolean }> = {
+    500001: { name: 'Caldari State', color: '#38bdf8', isPirate: false },
+    500002: { name: 'Minmatar Republic', color: '#ef4444', isPirate: false },
+    500003: { name: 'Amarr Empire', color: '#d4af37', isPirate: false },
+    500004: { name: 'Gallente Federation', color: '#10b981', isPirate: false },
+    500010: { name: 'Guristas Pirates', color: '#a855f7', isPirate: true },
+    500011: { name: 'Angel Cartel', color: '#f97316', isPirate: true }
+};
+
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const {
         data: { user }
@@ -25,32 +35,76 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const userId = user.id;
 
-    // 1. Fetch liquid balance and pending vault
-    const { data: wallet } = await supabase
-        .from('user_wallets')
-        .select('balance, pending_payout')
-        .eq('id', userId)
-        .single();
+    // 1. Fetch wallet, streaks, holdings, transactions, latest claim timestamp, and escrow payout receipts in parallel
+    const [walletRes, engagementRes, holdingsRes, transactionsRes, latestClaimRes, escrowPayoutsRes] =
+        await Promise.all([
+            supabase.from('user_wallets').select('balance, pending_payout').eq('id', userId).single(),
 
-    // Fetch engagement data (streaks)
-    const { data: engagementData } = await supabase
-        .from('user_engagement')
-        .select('current_streak, last_action_date')
-        .eq('user_id', userId)
-        .single();
+            supabase
+                .from('user_engagement')
+                .select('current_streak, last_action_date')
+                .eq('user_id', userId)
+                .single(),
 
-    const engagement = engagementData || { current_streak: 0, last_action_date: null };
+            supabase.from('user_holdings').select('*').eq('user_id', userId),
 
-    // 2. Fetch user holdings
-    const { data: holdings } = await supabase
-        .from('user_holdings')
-        .select('*')
-        .eq('user_id', userId);
+            supabase
+                .from('user_transactions')
+                .select('*')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(50),
+
+            supabase
+                .from('user_transactions')
+                .select('created_at')
+                .eq('user_id', userId)
+                .ilike('transaction_type', '%CLAIM%')
+                .not('transaction_type', 'ilike', '%STREAK%')
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+
+            supabase
+                .schema('eve')
+                .from('user_escrow_payouts')
+                .select(`
+                    id,
+                    campaign_id,
+                    faction_id,
+                    shares_held,
+                    dbln_per_share,
+                    total_dbln,
+                    created_at,
+                    campaign:campaign_escrows (
+                        fob_system_name
+                    )
+                `)
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(20)
+        ]);
+
+    const wallet = walletRes.data;
+    const engagement = engagementRes.data || { current_streak: 0, last_action_date: null };
+    const holdings = holdingsRes.data;
+    const transactions = transactionsRes.data;
 
     let portfolio: any[] = [];
     let totalPortfolioValue = 0;
     let dailyYield = 0;
     let unindexedEarnedYield = 0;
+
+    const holdingContributorsRaw: Array<{
+        assetId: string;
+        externalId: string;
+        category: string;
+        name: string;
+        shares: number;
+        dailyContribution: number;
+        holdingEarned: number;
+        accentColor?: string;
+    }> = [];
 
     const nowSec = Date.now() / 1000;
 
@@ -92,6 +146,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 let payout = 0;
                 let alias = asset?.name || 'Unknown';
                 let image = 'https://via.placeholder.com/150?text=Asset';
+                let accentColor: string | undefined;
 
                 if (asset?.category?.includes('lol')) {
                     const champ = lolData?.find((l) => l.champion_id?.toString() === asset.external_id);
@@ -102,11 +157,24 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                     image = `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
                 } else if (asset?.category === 'eve_faction') {
                     payout = ratePerSec * 86400;
+                    const factionMeta = EVE_FACTION_META[Number(asset.external_id)];
+                    accentColor = factionMeta?.color;
                 }
 
                 const dailyContribution = h.shares * payout;
                 const holdingEarned = h.shares * (liveOdometer - Number(h.entry_index || 0));
                 unindexedEarnedYield += holdingEarned;
+
+                holdingContributorsRaw.push({
+                    assetId: h.asset_id,
+                    externalId: String(asset?.external_id ?? ''),
+                    category: asset?.category ?? 'unknown',
+                    name: alias,
+                    shares: Number(h.shares),
+                    dailyContribution,
+                    holdingEarned,
+                    accentColor
+                });
 
                 return {
                     id: h.asset_id,
@@ -129,13 +197,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     portfolio.sort((a, b) => b.totalValue - a.totalValue);
 
-    const { data: transactions } = await supabase
-        .from('user_transactions')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
     const todayStr = new Date().toISOString().split('T')[0];
     const hasTradedToday =
         transactions?.some(
@@ -147,6 +208,84 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const actualBalance = wallet?.balance || 0;
     const dbPending = Number(wallet?.pending_payout || 0);
     const totalPendingPayout = dbPending + unindexedEarnedYield;
+
+    // 2. Build Chest Contribution Breakdown (unclaimed escrow payouts + ongoing positive & negative share dividends)
+    const lastClaimMs = latestClaimRes.data?.created_at
+        ? new Date(latestClaimRes.data.created_at).getTime()
+        : 0;
+
+    const chestContributors: ChestContributor[] = [];
+    const unclaimedEscrowByFaction = new Map<string, number>();
+
+    const hasActiveActivity =
+        Math.abs(totalPendingPayout) > 0.0001 ||
+        holdingContributorsRaw.some((h) => h.dailyContribution !== 0);
+
+    if (hasActiveActivity) {
+        const unclaimedEscrowRows = (escrowPayoutsRes.data ?? []).filter(
+            (row) => new Date(row.created_at).getTime() > lastClaimMs && Number(row.total_dbln) > 0
+        );
+
+        for (const row of unclaimedEscrowRows) {
+            const factionKey = String(row.faction_id);
+            const meta = EVE_FACTION_META[row.faction_id];
+            const campaign = Array.isArray(row.campaign) ? row.campaign[0] : row.campaign;
+            const fobName = campaign?.fob_system_name ?? 'Unknown System';
+            const sharesHeld = Number(row.shares_held);
+            const perShare = Number(row.dbln_per_share);
+            const amount = Number(row.total_dbln);
+
+            unclaimedEscrowByFaction.set(
+                factionKey,
+                (unclaimedEscrowByFaction.get(factionKey) ?? 0) + amount
+            );
+
+            chestContributors.push({
+                id: `escrow-${row.id}`,
+                name: `${meta?.name ?? `Faction #${row.faction_id}`} • ${meta?.isPirate ? 'Insurgency Win' : 'Defense Refund'}`,
+                category: 'eve_faction',
+                sourceType: 'escrow_payout',
+                dailyRate: 0,
+                chestAmount: amount,
+                subtitle: `${sharesHeld.toLocaleString('en-US')} ${sharesHeld === 1 ? 'share' : 'shares'} × ${perShare.toFixed(2)} DBL • FOB: ${fobName}`,
+                accentColor: meta?.color
+            });
+        }
+
+        for (const h of holdingContributorsRaw) {
+            // Preserve signed net yield (positive or negative) after offsetting unclaimed escrow lump sums
+            const escrowOffset =
+                h.category === 'eve_faction' ? (unclaimedEscrowByFaction.get(h.externalId) ?? 0) : 0;
+            const netEarned = h.holdingEarned - escrowOffset;
+
+            if (Math.abs(netEarned) > 0.0001 || h.dailyContribution !== 0) {
+                chestContributors.push({
+                    id: `holding-${h.assetId}`,
+                    name: h.name,
+                    category: h.category,
+                    sourceType: 'daily_yield',
+                    dailyRate: h.dailyContribution,
+                    chestAmount: netEarned,
+                    subtitle: `${h.shares.toLocaleString('en-US')} ${h.shares === 1 ? 'share' : 'shares'}`,
+                    accentColor: h.accentColor
+                });
+            }
+        }
+
+        // Include any residual pending_payout carried over from previously sold positions (positive or negative)
+        const accountedTotal = chestContributors.reduce((sum, item) => sum + item.chestAmount, 0);
+        const residualPending = totalPendingPayout - accountedTotal;
+        if (Math.abs(residualPending) > 0.05) {
+            chestContributors.push({
+                id: 'settled-positions',
+                name: 'Settled Positions',
+                sourceType: 'daily_yield',
+                dailyRate: 0,
+                chestAmount: residualPending,
+                subtitle: 'Accrued prior to recent trades'
+            });
+        }
+    }
 
     return {
         profile: {
@@ -160,7 +299,8 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             transactions: transactions || []
         },
         engagement,
-        hasTradedToday
+        hasTradedToday,
+        chestContributors
     };
 };
 
