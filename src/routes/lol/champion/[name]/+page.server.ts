@@ -68,6 +68,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     }
 
     const trueUuid = marketAsset.asset_id;
+    const livePrice = Number(marketAsset.current_price ?? 1000);
 
     // ==========================================
     // 3. SECONDARY LOOKUP: Live daily stats
@@ -108,6 +109,25 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     const historyData = (rawHistoryData ?? [])
         .filter((row): row is { recorded_at: string; price: number } => row.recorded_at !== null)
         .reverse();
+
+    // Sync trailing price with market_assets.current_price when recent trades were throttled in price_history
+    const lastHistory = historyData[historyData.length - 1];
+    if (!lastHistory) {
+        historyData.push({
+            recorded_at: new Date().toISOString(),
+            price: livePrice
+        });
+    } else if (Number(lastHistory.price) !== livePrice) {
+        const parsedLastTime = new Date(lastHistory.recorded_at.replace(' ', 'T')).getTime();
+        const syncTime = Number.isNaN(parsedLastTime)
+            ? Date.now()
+            : Math.min(parsedLastTime + 1000, Date.now());
+
+        historyData.push({
+            recorded_at: new Date(syncTime).toISOString(),
+            price: livePrice
+        });
+    }
 
     const payoutHistoryData = (rawPayoutHistoryData ?? [])
         .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null)
@@ -203,7 +223,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             bans: champRaw?.ban_count || 0,
             wins: champRaw?.win_count || 0,
             losses: champRaw?.loss_count || 0,
-            price: marketAsset.current_price || 1000,
+            price: livePrice,
 
             topPlayers: rawTopPlayers.slice(0, 3),
             topTeams

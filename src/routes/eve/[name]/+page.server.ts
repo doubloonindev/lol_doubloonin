@@ -163,10 +163,12 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
     }
 
     if (assetRes.error) console.error('Error loading market_assets:', assetRes.error);
+    if (priceHistoryRes.error) console.error('Error loading price_history:', priceHistoryRes.error);
     if (currentPayoutRes.error) console.error('Error loading current_faction_payouts:', currentPayoutRes.error);
     if (recentCampaignsRes.error) console.error('Error loading recent campaigns:', recentCampaignsRes.error);
 
     const marketAssetId = assetRes.data?.asset_id ?? null;
+    const livePrice = Number(assetRes.data?.current_price ?? 0);
 
     // 2. Fetch logged-in user's wallet balance, shares owned, and settled escrow receipts
     let balance = 0;
@@ -221,6 +223,27 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
     const priceHistory: DataPoint[] = (priceHistoryRes.data ?? [])
         .filter((row): row is { recorded_at: string; price: number } => row.recorded_at !== null);
 
+    // Sync trailing price with market_assets.current_price when recent trades were throttled in price_history
+    if (assetRes.data) {
+        const lastHistory = priceHistory[priceHistory.length - 1];
+        if (!lastHistory) {
+            priceHistory.push({
+                recorded_at: new Date().toISOString(),
+                price: livePrice
+            });
+        } else if (Number(lastHistory.price) !== livePrice) {
+            const parsedLastTime = new Date(lastHistory.recorded_at.replace(' ', 'T')).getTime();
+            const syncTime = Number.isNaN(parsedLastTime)
+                ? Date.now()
+                : Math.min(parsedLastTime + 1000, Date.now());
+
+            priceHistory.push({
+                recorded_at: new Date(syncTime).toISOString(),
+                price: livePrice
+            });
+        }
+    }
+
     const recentCampaigns = (recentCampaignsRes.data ?? []).map((campaign) => ({
         ...campaign,
         created_at: campaign.created_at ?? ''
@@ -248,7 +271,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
             assetId: marketAssetId,
             name: meta.name,
             splash: meta.splash,
-            price: Number(assetRes.data?.current_price ?? 0),
+            price: livePrice,
             accentColor: meta.accentColor
         },
         userFinance: {

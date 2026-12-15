@@ -1,6 +1,6 @@
 <script lang="ts">
     import { untrack, type Snippet } from 'svelte';
-    import type { MarketAsset, UserFinance, DataPoint} from '$lib/types/market';
+    import type { MarketAsset, UserFinance, DataPoint } from '$lib/types/market';
 
     import TradeTerminal from '$lib/features/market/TradeTerminal.svelte';
     import OneChart from '$lib/features/market/OneChart.svelte';
@@ -89,14 +89,15 @@
     <div class="charts-container">
         <div class="chart-block">
             <OneChart
-    title={chartTitle}
-    priceData={priceHistory}
-    payoutData={payoutHistory}
-    {priceKey}
-    {payoutKey}
-    priceColor={accent}
-    {payoutColor}
-/>
+                title={chartTitle}
+                priceData={priceHistory}
+                payoutData={payoutHistory}
+                {priceKey}
+                {payoutKey}
+                priceColor={accent}
+                {payoutColor}
+                {currentPrice}
+            />
         </div>
     </div>
 
