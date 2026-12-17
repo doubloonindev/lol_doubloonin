@@ -136,7 +136,7 @@ export async function GET({ request, url }: RequestEvent) {
         }
 
         await sendDiscordAlert({
-            channel: 'auto_trading', // Swap to your market updates channel key when ready
+            channel: 'lol', // Swap to your market updates channel key when ready
             title: `🔥 Top Bought & Sold LoL Champions (${hours}h)`,
             description,
             color: DISCORD_COLORS.SUCCESS
