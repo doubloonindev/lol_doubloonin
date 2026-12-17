@@ -70,6 +70,7 @@ export async function sendDiscordAlert({
             console.error(`⚠️ Discord webhook (${channel}) failed with HTTP ${res.status}`);
         }
     } catch (err: any) {
-        console.error(`⚠️ Discord webhook (${channel}) network error:`, err?.message ?? err);
+        // console.error(`⚠️ Discord webhook (${channel}) network error:`, err?.message ?? err);
+        console.error(`⚠️ Discord webhook (${channel}) network error:`, err?.message, err?.cause);
     }
 }
