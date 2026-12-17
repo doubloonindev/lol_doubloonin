@@ -451,21 +451,21 @@ export async function GET({ request }: RequestEvent) {
                 await sendDiscordAlert({
                     channel: 'eve',
                     title: '🏴‍☠️ Active Pirate Escrow Tracker',
-                    description: 'Total Doubloons siphoned per share in currently active insurgencies:',
+                    description: 'Total doubs stolen per share in currently active insurgencies:',
                     color: DISCORD_COLORS.CRIMSON,
                     fields: [
                         {
-                            name: `Angel Cartel Pot: ${fmt(angelTotal)} DBLN`,
+                            name: `Angel Cartel Pot: ${fmt(angelTotal)} doubs`,
                             value:
-                                `**Amarr Empire:** ${fmt(amarrStolen)} DBLN${rateStr(FACTIONS.AMARR)}\n` +
-                                `**Minmatar Republic:** ${fmt(minmatarStolen)} DBLN${rateStr(FACTIONS.MINMATAR)}`,
+                                `**Amarr Empire:** ${fmt(amarrStolen)} doubs${rateStr(FACTIONS.AMARR)}\n` +
+                                `**Minmatar Republic:** ${fmt(minmatarStolen)} doubs${rateStr(FACTIONS.MINMATAR)}`,
                             inline: false
                         },
                         {
-                            name: `Guristas Pirates Pot: ${fmt(guristasTotal)} DBLN`,
+                            name: `Guristas Pirates Pot: ${fmt(guristasTotal)} doubs`,
                             value:
-                                `**Caldari State:** ${fmt(caldariStolen)} DBLN${rateStr(FACTIONS.CALDARI)}\n` +
-                                `**Gallente Federation:** ${fmt(gallenteStolen)} DBLN${rateStr(FACTIONS.GALLENTE)}`,
+                                `**Caldari State:** ${fmt(caldariStolen)} doubs${rateStr(FACTIONS.CALDARI)}\n` +
+                                `**Gallente Federation:** ${fmt(gallenteStolen)} doubs${rateStr(FACTIONS.GALLENTE)}`,
                             inline: false
                         }
                     ],

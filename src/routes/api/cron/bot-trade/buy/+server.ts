@@ -7,6 +7,12 @@ import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
 const TRADABLE_CATEGORIES = ['lol_champion', 'eve_faction'];
 
+const ASSET_DISPLAY_NAMES: Record<string, string> = {
+    MonkeyKing: 'Wukong'
+};
+
+const formatAssetName = (name: string) => ASSET_DISPLAY_NAMES[name] ?? name;
+
 export async function GET({ request }: RequestEvent) {
     console.log('🤖 --- BOT TRADE PIPELINE INITIATED ---');
     const authHeader = request.headers.get('Authorization');
@@ -104,18 +110,20 @@ export async function GET({ request }: RequestEvent) {
             targetRatio = getYieldRatio(targetAsset);
         }
 
+        const displayName = formatAssetName(targetAsset.name);
+
         console.log(
-            `🎯 Target Locked (${strategyLabel}): [${targetAsset.category}] ${targetAsset.name} at ${targetAsset.current_price} (Ratio: ${targetRatio.toFixed(4)})`
+            `🎯 Target Locked (${strategyLabel}): [${targetAsset.category}] ${displayName} at ${targetAsset.current_price} (Ratio: ${targetRatio.toFixed(4)})`
         );
 
         const sharesToBuy = 1;
 
-        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of ${targetAsset.name}...`);
+        console.log(`🛒 Attempting to buy ${sharesToBuy} shares of ${displayName}...`);
 
         const { error: tradeError } = await supabase.rpc('trade_asset', {
             p_asset_id: targetAsset.asset_id,
-            p_is_buy: true,
-            p_shares: sharesToBuy
+            p_shares: sharesToBuy,
+            p_is_buy: true
         });
 
         if (tradeError) throw new Error(`Trade RPC Failed: ${tradeError.message}`);
@@ -126,7 +134,7 @@ export async function GET({ request }: RequestEvent) {
         await sendDiscordAlert({
             channel: 'auto_trading',
             title: `🤖 Bot Trade Executed (${strategyLabel})`,
-            description: `**Action:** Bought ${sharesToBuy}x ${targetAsset.name} (\`${targetAsset.category}\`)\n**Cost:** ${totalCost} (${targetAsset.current_price}/share)\n**Yield Ratio:** ${targetRatio.toFixed(4)}`,
+            description: `**Action:** Bought ${sharesToBuy}x ${displayName} (\`${targetAsset.category}\`)\n**Cost:** ${totalCost} (${targetAsset.current_price}/share)\n**Yield Ratio:** ${targetRatio.toFixed(4)}`,
             color: DISCORD_COLORS.SUCCESS
         });
 

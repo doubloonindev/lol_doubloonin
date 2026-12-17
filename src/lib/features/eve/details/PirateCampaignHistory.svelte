@@ -99,8 +99,8 @@
         return entry ? Number(campaign[entry.key] ?? 0) : 0;
     }
 
-    function getAttackerName(pirateFactionId: number): string {
-        return pirateFactionId === 500011 ? 'Angel Cartel' : 'Guristas Pirates';
+    function formatShareLabel(count: number): string {
+        return count === 1 ? '/ share' : `(${count.toLocaleString('en-US')} shares)`;
     }
 
     function formatDate(iso: string) {
@@ -185,21 +185,21 @@
                         {#if outcomeType === 'PIRATE_WIN' && receipt && receipt.total_dbln > 0}
                             <div class="chest-callout claimed">
                                 <span class="callout-label">
-                                    🏴‍☠️ Your Chest Payout ({receipt.shares_held.toLocaleString('en-US')} sh)
+                                    🏴‍☠️ Your Chest Payout {formatShareLabel(receipt.shares_held)}
                                 </span>
                                 <strong>+{formatDbln(receipt.total_dbln)} DBL</strong>
                             </div>
                         {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout pending">
                                 <span class="callout-label">
-                                    ⏳ Est. Chest Win ({heldShares.toLocaleString('en-US')} sh)
+                                    ⏳ Est. Chest Win {formatShareLabel(heldShares)}
                                 </span>
                                 <strong>+{formatDbln(estimatedTotal)} DBL</strong>
                             </div>
                         {:else if outcomeType === 'NO_WINNER' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout rollover">
                                 <span class="callout-label">
-                                    🔄 Carried to Next FOB ({heldShares.toLocaleString('en-US')} sh)
+                                    🔄 Carried to Next FOB {formatShareLabel(heldShares)}
                                 </span>
                                 <strong>+{formatDbln(estimatedTotal)} DBL</strong>
                             </div>
@@ -230,7 +230,7 @@
                                 {:else if outcomeType === 'NO_WINNER'}
                                     Held in Escrow / Share
                                 {:else}
-                                    Siphoned in Escrow / Share
+                                    stolen / share
                                 {/if}
                             </span>
                             <strong
@@ -245,25 +245,18 @@
                         {#if outcomeType === 'EMPIRE_WIN' && receipt && receipt.total_dbln > 0}
                             <div class="chest-callout claimed">
                                 <span class="callout-label">
-                                    🛡️ Your Chest Refund ({receipt.shares_held.toLocaleString('en-US')} sh)
+                                    🛡️ Your Chest Refund {formatShareLabel(receipt.shares_held)}
                                 </span>
                                 <strong>+{formatDbln(receipt.total_dbln)} DBL</strong>
                             </div>
                         {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout pending">
                                 <span class="callout-label">
-                                    🛡️ Refund if Defended ({heldShares.toLocaleString('en-US')} sh)
+                                    🛡️ Refund if Defended {formatShareLabel(heldShares)}
                                 </span>
                                 <strong>+{formatDbln(estimatedTotal)} DBL</strong>
                             </div>
                         {/if}
-
-                        <div class="victim-breakdown">
-                            <div class="victim-row">
-                                <span class="empire-name">Raiding Faction</span>
-                                <span class="empire-amount">{getAttackerName(campaign.pirate_faction_id)}</span>
-                            </div>
-                        </div>
                     {/if}
                 </div>
             {/each}
@@ -387,6 +380,7 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 12px;
         background: rgba(31, 41, 55, 0.7);
         padding: 12px 14px;
         border-radius: 8px;
@@ -401,6 +395,8 @@
     .total-stolen strong {
         font-size: 1.15rem;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .total-stolen strong.positive {

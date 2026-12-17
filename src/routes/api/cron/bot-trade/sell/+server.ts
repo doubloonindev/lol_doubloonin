@@ -7,6 +7,12 @@ import { sendDiscordAlert, DISCORD_COLORS } from '$lib/server/discord';
 
 const TRADABLE_CATEGORIES = ['lol_champion', 'eve_faction'];
 
+const ASSET_DISPLAY_NAMES: Record<string, string> = {
+    MonkeyKing: 'Wukong'
+};
+
+const formatAssetName = (name: string) => ASSET_DISPLAY_NAMES[name] ?? name;
+
 export async function GET({ request }: RequestEvent) {
     console.log('🤖 --- BOT LIQUIDATION PIPELINE INITIATED ---');
     const authHeader = request.headers.get('Authorization');
@@ -95,8 +101,10 @@ export async function GET({ request }: RequestEvent) {
 
         // 4. Sell Exactly 1 Share of the Worst Asset
         if (worstHolding && worstAssetInfo) {
+            const displayName = formatAssetName(worstAssetInfo.name);
+
             console.log(
-                `🗑️ Worst Performer Found: [${worstAssetInfo.category}] ${worstAssetInfo.name} (Ratio: ${worstRatio.toFixed(4)}). Selling 1 share...`
+                `🗑️ Worst Performer Found: [${worstAssetInfo.category}] ${displayName} (Ratio: ${worstRatio.toFixed(4)}). Selling 1 share...`
             );
 
             const { error: sellError } = await supabase.rpc('trade_asset', {
@@ -106,7 +114,7 @@ export async function GET({ request }: RequestEvent) {
             });
 
             if (sellError) {
-                console.error(`Failed to sell ${worstAssetInfo.name}:`, sellError);
+                console.error(`Failed to sell ${displayName}:`, sellError);
                 throw new Error(`Sell RPC failed: ${sellError.message}`);
             }
 
@@ -115,13 +123,13 @@ export async function GET({ request }: RequestEvent) {
             await sendDiscordAlert({
                 channel: 'auto_trading',
                 title: '📉 Bot Liquidated Worst Asset',
-                description: `**Sold:** 1x ${worstAssetInfo.name} (\`${worstAssetInfo.category}\`)\n**Price:** ${worstAssetInfo.current_price}/share\n**Yield Ratio:** ${worstRatio.toFixed(4)} (Worst in portfolio)`,
+                description: `**Sold:** 1x ${displayName} (\`${worstAssetInfo.category}\`)\n**Price:** ${worstAssetInfo.current_price}/share\n**Yield Ratio:** ${worstRatio.toFixed(4)} (Worst in portfolio)`,
                 color: DISCORD_COLORS.CRIMSON
             });
 
             return json({
                 success: true,
-                message: `Liquidated 1 share of ${worstAssetInfo.name}.`
+                message: `Liquidated 1 share of ${displayName}.`
             });
         } else {
             return json({
