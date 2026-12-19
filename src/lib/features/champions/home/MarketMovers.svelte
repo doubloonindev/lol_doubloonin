@@ -1,5 +1,7 @@
 <script lang="ts">
     import { uiState } from '$lib/state/ui.svelte';
+    import Parchment from '$lib/components/pirate/Parchment.svelte';
+    import Doubloon from '$lib/components/pirate/Doubloon.svelte';
 
     type Mover = {
         champion_id: number;
@@ -9,13 +11,15 @@
         historical_payout: number;
         payout_delta: number;
         image: string;
-        price: number; 
+        price: number;
     };
 
     type MoverSet = {
         topGainers: Mover[];
         biggestLosers: Mover[];
     };
+
+    type Timeframe = '1D' | '1W' | '1M';
 
     let {
         movers1D,
@@ -27,10 +31,9 @@
         movers30D: MoverSet;
     } = $props();
 
-    // The active timeframe filter
-    let activeFilter = $state<'1D' | '1W' | '1M'>('1D');
+    const timeframes: Timeframe[] = ['1D', '1W', '1M'];
+    let activeFilter = $state<Timeframe>('1D');
 
-    // Automatically swap the active dataset when the filter changes
     let currentMovers = $derived(
         activeFilter === '1D' ? movers1D :
         activeFilter === '1W' ? movers7D :
@@ -41,229 +44,236 @@
     let biggestLosers = $derived(currentMovers.biggestLosers);
 </script>
 
+{#snippet moverRow(mover: Mover, direction: 'up' | 'down')}
+    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
+        <Doubloon size="sm" surface="parchment" class="mover-coin">
+            <span
+                class="coin-val"
+                class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0}
+                class:negative={uiState.displayMode === 'payout' && mover.current_payout < 0}
+            >
+                {#if uiState.displayMode === 'payout'}
+                    {mover.current_payout > 0 ? '+' : ''}{mover.current_payout}
+                {:else}
+                    {mover.price}
+                {/if}
+            </span>
+        </Doubloon>
+
+        <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
+        <span class="mover-name">{mover.champion_alias}</span>
+
+        <span class="mover-delta" class:gainer={direction === 'up'} class:loser={direction === 'down'}>
+            {#if direction === 'up'}
+                <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 4 L22 20 H2 Z" fill="#18602a" />
+                </svg>
+                {mover.payout_delta}
+            {:else}
+                <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 20 L2 4 H22 Z" fill="#8f1d1d" />
+                </svg>
+                {Math.abs(mover.payout_delta)}
+            {/if}
+        </span>
+    </a>
+{/snippet}
+
 <div class="momentum-container">
-    <!-- The Filter Controls -->
     <div class="filter-controls">
-        <button class:active={activeFilter === '1D'} onclick={() => activeFilter = '1D'}>24H</button>
-        <button class:active={activeFilter === '1W'} onclick={() => activeFilter = '1W'}>7D</button>
-        <button class:active={activeFilter === '1M'} onclick={() => activeFilter = '1M'}>30D</button>
+        {#each timeframes as tf}
+            <button
+                class="filter-btn"
+                class:active={activeFilter === tf}
+                onclick={() => (activeFilter = tf)}
+            >
+                {tf}
+            </button>
+        {/each}
     </div>
 
-   <div class="momentum-panel">
-        <div class="momentum-column">
-            <h2>📈 Rising Tide</h2>
+    <div class="momentum-panel">
+        <Parchment title="Top Gainers" padding="sm" variant={1} class="mover-parchment">
             <div class="mover-list">
-                {#each topGainers as mover}
-                    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
-                        <span 
-                            class="mover-payout" 
-                            class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
-                            class:negative={uiState.displayMode === 'payout' && mover.current_payout < 0}
-                            class:is-price={uiState.displayMode === 'price'}
-                        >
-                            {#if uiState.displayMode === 'payout'}
-                                {mover.current_payout > 0 ? '+' : ''}{mover.current_payout}
-                            {:else}
-                                {mover.price}
-                            {/if}
-                        </span>
-                        
-                        <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
-                        <span class="mover-name">{mover.champion_alias}</span>
-                        
-                        <div class="mover-stats">
-                            <span class="mover-delta gainer">
-                                <svg width="12" height="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M12 4 L22 20 H2 Z" fill="#4caf50"/>
-                                </svg>
-                                {mover.payout_delta}
-                            </span>
-                        </div>
-                    </a>
+                {#each topGainers as mover (mover.champion_id)}
+                    {@render moverRow(mover, 'up')}
                 {/each}
             </div>
-        </div>
+        </Parchment>
 
-        <div class="momentum-column">
-            <h2>📉 Sinking Ships</h2>
+        <Parchment title="Biggest Losers" padding="sm" variant={2} class="mover-parchment">
             <div class="mover-list">
-                {#each biggestLosers as mover}
-                    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
-                        <span 
-                            class="mover-payout" 
-                            class:positive={uiState.displayMode === 'payout' && mover.current_payout > 0} 
-                            class:negative={uiState.displayMode === 'payout' && mover.current_payout < 0}
-                            class:is-price={uiState.displayMode === 'price'}
-                        >
-                            {#if uiState.displayMode === 'payout'}
-                                {mover.current_payout > 0 ? '+' : ''}{mover.current_payout}
-                            {:else}
-                                {mover.price}
-                            {/if}
-                        </span>
-
-                        <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
-                        <span class="mover-name">{mover.champion_alias}</span>
-                        
-                        <div class="mover-stats">
-                            <span class="mover-delta loser">
-                                <svg width="12" height="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M12 20 L2 4 H22 Z" fill="#f44336"/>
-                                </svg>
-                                {Math.abs(mover.payout_delta)}
-                            </span>
-                        </div>
-                    </a>
+                {#each biggestLosers as mover (mover.champion_id)}
+                    {@render moverRow(mover, 'down')}
                 {/each}
             </div>
-        </div>
+        </Parchment>
     </div>
 </div>
 
 <style>
-/* ✨ ADDED: Styling for the new filter buttons */
+    .momentum-container {
+        margin-top: 32px;
+    }
+
     .filter-controls {
         display: flex;
         justify-content: center;
-        gap: 12px;
+        gap: 8px;
+        margin-bottom: 12px;
     }
 
-    .filter-controls button {
-        background: rgba(15, 10, 5, 0.6);
-        border: 1px solid #3e2723;
-        color: #8d7b68;
-        padding: 6px 18px;
-        border-radius: 20px;
-        cursor: pointer;
-        font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 0.85rem;
+    .filter-btn {
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #8b949e;
+        border-radius: 6px;
+        padding: 4px 12px;
+        font-family: inherit;
+        font-size: 0.75rem;
         font-weight: 600;
+        cursor: pointer;
         transition: all 0.2s ease;
     }
 
-    .filter-controls button:hover {
-        background: rgba(255,255,255,0.05);
-        color: #f1e0c6;
+    .filter-btn:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: #e5e7eb;
     }
 
-    .filter-controls button.active {
-        background: rgba(212, 175, 55, 0.15);
-        border-color: rgba(212, 175, 55, 0.5);
-        color: #d4af37;
+    .filter-btn.active {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: #e5e7eb;
+        color: #e5e7eb;
     }
-    
+
     .momentum-panel {
         display: flex;
-        justify-content: space-between;
-        gap: 25px;
-        margin-top: 40px;
-        text-align: left;
+        align-items: stretch;
+        gap: 16px;
     }
 
-    .momentum-column {
+    .momentum-panel :global(.mover-parchment) {
         flex: 1;
-        background: rgba(15, 10, 5, 0.6);
-        border: 2px solid #3e2723;
-        border-radius: 8px;
-        padding: 20px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-        backdrop-filter: blur(8px);
+        min-width: 0;
     }
 
-    .momentum-column h2 {
-        font-size: 1.1rem;
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
-        margin-top: 0;
-        margin-bottom: 20px;
-        color: #e5c07b;
-        font-family: Georgia, serif;
+    .momentum-panel :global(.mover-parchment .parchment-title) {
         text-align: center;
-        border-bottom: 1px solid #3e2723;
-        padding-bottom: 10px;
+        font-size: 1.75rem;
+        margin: 0 0 0.85rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid rgba(58, 34, 16, 0.32);
     }
 
     .mover-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 4px;
     }
 
     .mover-row {
         display: flex;
         align-items: center;
-        background: rgba(255,255,255,0.02);
-        padding: 8px 12px;
+        gap: 10px;
+        margin: 0 -8px;
+        padding: 6px 8px;
         border-radius: 6px;
-        border: 1px solid rgba(255,255,255,0.03);
+        border-bottom: 1px solid rgba(68, 38, 14, 0.18);
         text-decoration: none;
-        color: inherit;
-        transition: all 0.2s ease;
+        color: #2b1a0e;
+        transition: background-color 0.2s ease, transform 0.2s ease;
     }
 
-    .mover-row:hover { 
-        background: rgba(255,255,255,0.06); 
-        transform: translateX(4px);
-        border-color: rgba(212, 175, 55, 0.3);
+    .mover-row:last-child {
+        border-bottom: none;
+    }
+
+    .mover-row:hover {
+        background: rgba(74, 42, 16, 0.14);
+        transform: translateX(3px);
+    }
+
+    /* Compact coin proportions so 5-row lists stay crisp inside a 2-column layout */
+    .mover-row :global(.mover-coin) {
+        flex-shrink: 0;
+    }
+
+    .mover-row :global(.mover-coin .doubloon.size-sm) {
+        --coin-min-w: 52px;
+        --coin-h: 34px;
+        --coin-pad-x: 0.55rem;
+        --coin-font: 1.2rem;
+        --depth-x: -3px;
+        --depth-y: 2px;
+    }
+
+    /* Spin the coin whenever the user hovers anywhere on the row */
+    .mover-row:hover :global(.mover-coin .doubloon) {
+        transform: rotate(-6deg);
+    }
+
+    .mover-row:hover :global(.mover-coin .doubloon::before) {
+        transform: rotate(6deg) translate(var(--depth-x), var(--depth-y)) rotate(-6deg);
+    }
+
+    .coin-val {
+        color: #26160a;
+    }
+
+    .coin-val.positive {
+        color: #10471d;
+    }
+
+    .coin-val.negative {
+        color: #6e1111;
     }
 
     .mover-avatar {
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        border: 2px solid #5d4037;
-        margin-right: 12px;
+        border: 2px solid #5a3818;
+        box-shadow: 0 2px 5px rgba(36, 18, 5, 0.45);
+        flex-shrink: 0;
     }
 
     .mover-name {
-        font-size: 1rem;
-        flex-grow: 1;
-        color: #f1e0c6;
-        font-weight: 500;
+        flex: 1;
+        min-width: 0;
+        font-family: var(--font-pirate-body, 'IM Fell English', Georgia, serif);
+        font-size: 1.08rem;
+        color: #261509;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
-    .mover-stats {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-left: 10px;
-    }
-
-    .mover-payout {
-        font-family: ui-monospace, SFMono-Regular, monospace;
-        font-size: 0.85rem;
-        font-weight: 600;
-        background: rgba(10, 10, 15, 0.8);
-        padding: 2px 8px;
-        border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.05);
-        color: #8d7b68;
-        margin-right: 12px; 
-    }
-
-    .mover-payout.positive { color: #4caf50; border-color: rgba(76, 175, 80, 0.2); }
-    .mover-payout.negative { color: #f44336; border-color: rgba(244, 67, 54, 0.2); }
-    .mover-payout.is-price { color: #ffd700; border-color: rgba(212, 175, 55, 0.2); }
-
     .mover-delta {
-        /* ✨ UPDATED: Flexbox ensures the SVG and text align perfectly */
         display: flex;
         align-items: center;
-        gap: 6px;
-        font-size: 1rem;
-        font-weight: bold;
-        font-family: ui-monospace, SFMono-Regular, monospace;
-        min-width: 40px; 
-        text-align: right;
+        justify-content: flex-end;
+        gap: 5px;
+        min-width: 36px;
+        flex-shrink: 0;
+        font-family: var(--font-pirate-display, 'Pirata One', Georgia, serif);
+        font-size: 1.15rem;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.02em;
     }
 
-    .gainer { color: #f1e0c6; }
-    .loser { color: #f1e0c6; }
+    .mover-delta.gainer {
+        color: #18602a;
+    }
+
+    .mover-delta.loser {
+        color: #8f1d1d;
+    }
 
     @media (max-width: 768px) {
-        .momentum-panel { flex-direction: column; }
+        .momentum-panel {
+            flex-direction: column;
+            gap: 12px;
+        }
     }
 </style>

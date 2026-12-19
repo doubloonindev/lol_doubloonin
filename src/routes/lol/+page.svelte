@@ -3,14 +3,13 @@
     import MarketArch from "$lib/features/champions/home/MarketArch.svelte";
     import SearchBar from "$lib/features/champions/home/SearchBar.svelte";
     import MarketMovers from "$lib/features/champions/home/MarketMovers.svelte";
-    import LiveMatchFeed from "$lib/features/champions/home/LiveMatchFeed.svelte"; // ✨ ADDED IMPORT
+    import LiveMatchFeed from "$lib/features/champions/home/LiveMatchFeed.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();
 
     let searchQuery = $state("");
 
-    // ✨ UPDATED: Directly filter data.marketChamps without needing to spread or sort
     let searchResults = $derived(
         data.marketChamps.filter((c) =>
             searchQuery && (
@@ -23,41 +22,39 @@
 
 <div class="market-dashboard">
     <div class="dashboard-core">
-        <h1>Captain's Ledger</h1>
+        <h1>League of Legends</h1>
 
-        <LiveMatchFeed initialMatches={data.initialMatches} />
+        <!-- <LiveMatchFeed initialMatches={data.initialMatches} /> -->
 
         {#if !searchQuery}
-            <!-- ✨ UPDATED: Pass data.marketChamps directly -->
             <MarketArch champions={data.marketChamps} />
         {/if}
-        
+
         <SearchBar bind:searchQuery={searchQuery} />
 
         {#if !searchQuery}
-            <!-- ✨ FIX: Pass the newly grouped time-based mover props instead of the old flat lists -->
-            <MarketMovers 
-                movers1D={data.movers1D} 
-                movers7D={data.movers7D} 
-                movers30D={data.movers30D} 
+            <MarketMovers
+                movers1D={data.movers1D}
+                movers7D={data.movers7D}
+                movers30D={data.movers30D}
             />
         {:else}
             <div class="search-results">
                 {#each searchResults as champ (champ.id)}
                     <ChampionCard
-                        {...champ} 
+                        {...champ}
                         isActive={false}
                         distance={0}
                     />
                 {/each}
-                
+
                 {#if searchResults.length === 0}
                     <div class="empty-state">No crew members found.</div>
                 {/if}
             </div>
         {/if}
     </div>
-</div> 
+</div>
 
 <style>
     :global(body) {
@@ -68,15 +65,22 @@
     }
 
     .market-dashboard {
-        max-width: 1200px;
-        margin: 0 auto;
+        width: 100%;
+        box-sizing: border-box;
         font-family: system-ui, -apple-system, sans-serif;
         color: #e5e7eb;
         padding: 40px 20px;
         display: flex;
         justify-content: center;
         align-items: flex-start;
-        min-height: calc(100vh - 80px); 
+        min-height: calc(100vh - 80px);
+    }
+
+    /* Keeps at least 335px clear on the left for the shifted wheel (313px handle tip + 22px gap) */
+    @media (min-width: 1001px) {
+        .market-dashboard {
+            padding-left: clamp(20px, calc(1390px - 100vw), 335px);
+        }
     }
 
     .dashboard-core {
@@ -90,8 +94,8 @@
         font-size: 3rem;
         margin-top: 0;
         margin-bottom: 20px;
-        color: #f1e0c6; 
-        font-family: Georgia, serif; 
+        color: #f1e0c6;
+        font-family: Georgia, serif;
         letter-spacing: 2px;
         text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
     }

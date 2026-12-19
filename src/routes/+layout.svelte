@@ -3,6 +3,9 @@
     import { page } from "$app/stores";
     import { onMount, type Snippet } from "svelte";
     import type { LayoutData } from "./$types";
+    import '@fontsource/pirata-one';
+    import '@fontsource/im-fell-english/400.css';
+    import '@fontsource/im-fell-english/400-italic.css';
     
     let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
@@ -20,6 +23,33 @@
         return () => subscription.unsubscribe();
     });
 </script>
+<!-- Hidden SVG filters for torn deckled parchment edges -->
+<svg width="0" height="0" style="position: absolute; pointer-events: none;" aria-hidden="true">
+    <defs>
+        {#each [
+            { id: 'torn-parchment-1', seed: 7 },
+            { id: 'torn-parchment-2', seed: 19 },
+            { id: 'torn-parchment-3', seed: 42 }
+        ] as f}
+            <filter id={f.id} x="-15%" y="-15%" width="130%" height="130%">
+                <feTurbulence
+                    type="fractalNoise"
+                    baseFrequency="0.03"
+                    numOctaves="4"
+                    seed={f.seed}
+                    result="noise"
+                />
+                <feDisplacementMap
+                    in="SourceGraphic"
+                    in2="noise"
+                    scale="24"
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                />
+            </filter>
+        {/each}
+    </defs>
+</svg>
 
 <div class="app-container">
     <header class="top-navbar">
@@ -97,6 +127,11 @@
         color: #c9d1d9;
     }
 
+    :global(:root) {
+    --font-pirate-display: 'Pirata One', Georgia, serif;
+    --font-pirate-body: 'IM Fell English', Georgia, serif;
+}
+
     .app-container {
         display: flex;
         flex-direction: column;
@@ -150,6 +185,7 @@
         padding: 6px 14px;
         border-radius: 6px;
         transition: all 0.2s ease;
+        border: 1px solid transparent;
     }
 
     .nav-tab:hover {

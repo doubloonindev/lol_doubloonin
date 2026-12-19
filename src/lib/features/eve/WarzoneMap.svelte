@@ -354,15 +354,6 @@
     let angelLabelX = $derived(Math.min(HALF_VIEW_WIDTH - 150 - angelPos.x, 0));
 </script>
 
-<svelte:head>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-    <link
-        href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=Pirata+One&display=swap"
-        rel="stylesheet"
-    />
-</svelte:head>
-
 <section class="warzone-bleed py-12 relative bg-[#0A1118]">
     <svg class="absolute w-0 h-0">
         <defs>
