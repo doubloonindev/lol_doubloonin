@@ -1,9 +1,9 @@
 <script lang="ts">
-    import ChampionCard from "$lib/features/champions/home/ChampionCard.svelte";
-    import MarketArch from "$lib/features/champions/home/MarketArch.svelte";
-    import SearchBar from "$lib/features/champions/home/SearchBar.svelte";
-    import MarketMovers from "$lib/features/champions/home/MarketMovers.svelte";
-    import LiveMatchFeed from "$lib/features/champions/home/LiveMatchFeed.svelte";
+    import ChampionCard from "$lib/features/lol/home/ChampionCard.svelte";
+    import MarketArch from "$lib/features/lol/home/MarketArch.svelte";
+    import SearchBar from "$lib/features/lol/home/SearchBar.svelte";
+    import MarketMovers from "$lib/features/lol/home/MarketMovers.svelte";
+    import LiveMatchFeed from "$lib/features/lol/home/LiveMatchFeed.svelte";
     import type { PageData } from "./$types";
 
     let { data }: { data: PageData } = $props();

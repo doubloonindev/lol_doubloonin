@@ -1,8 +1,8 @@
 <script lang="ts">
     import type { PageData, ActionData } from './$types';
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
-    import ChampionHeader from '$lib/features/champions/details/ChampionHeader.svelte';
-    import TopContributors from '$lib/features/champions/details/TopContributors.svelte';
+    import ChampionHeader from '$lib/features/lol/details/ChampionHeader.svelte';
+    import TopContributors from '$lib/features/lol/details/TopContributors.svelte';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 

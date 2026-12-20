@@ -254,6 +254,17 @@ export type Database = {
         Args: { payload: Json }
         Returns: undefined
       }
+      get_top_volume_factions: {
+        Args: { p_exclude_user_id?: string; p_hours?: number; p_limit?: number }
+        Returns: {
+          asset_id: string
+          asset_name: string
+          side: string
+          total_shares: number
+          total_volume_dbl: number
+          trade_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
@@ -742,6 +753,17 @@ export type Database = {
           tournament: string
         }[]
       }
+      get_top_volume_champions: {
+        Args: { p_exclude_user_id?: string; p_hours?: number; p_limit?: number }
+        Returns: {
+          asset_id: string
+          asset_name: string
+          side: string
+          total_shares: number
+          total_volume_dbl: number
+          trade_count: number
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
@@ -1005,6 +1027,62 @@ export type Database = {
       [_ in never]: never
     }
   }
+  wardogs: {
+    Tables: {
+      matches: {
+        Row: {
+          created_at: string
+          is_rated: boolean
+          layout: string | null
+          map_name: string
+          match_data: NonNullable<Json>
+          match_id: number
+          played_at: string
+          summary_label: string | null
+          updated_at: string
+          weather: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          is_rated?: boolean
+          layout?: string | null
+          map_name: string
+          match_data: NonNullable<Json>
+          match_id: number
+          played_at: string
+          summary_label?: string | null
+          updated_at?: string
+          weather?: string | null
+        }
+        Update: {
+          created_at?: string
+          is_rated?: boolean
+          layout?: string | null
+          map_name?: string
+          match_data?: NonNullable<Json>
+          match_id?: number
+          played_at?: string
+          summary_label?: string | null
+          updated_at?: string
+          weather?: string | null
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
 }
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
@@ -1132,6 +1210,9 @@ export const Constants = {
     Enums: {},
   },
   public: {
+    Enums: {},
+  },
+  wardogs: {
     Enums: {},
   },
 } as const
