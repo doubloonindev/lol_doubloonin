@@ -1,9 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { createClient } from '@supabase/supabase-js';
-import { PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { env } from '$env/dynamic/private';
 import { fetchRecentMatchIds, scrapeWardogsMatch } from '$lib/features/wardogs/gwlScraper';
+import { getSupabaseAdmin } from '$lib/server/supabaseAdmin';
 import type { RequestHandler } from './$types';
+import type { Json } from '$lib/models/database.types';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -17,14 +17,15 @@ function isAuthorized(request: Request, url: URL): boolean {
 }
 
 async function runSync(url: URL) {
-    const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!serviceKey) {
-        return json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
+    let supabase: ReturnType<typeof getSupabaseAdmin>;
+    try {
+        supabase = getSupabaseAdmin();
+    } catch (err) {
+        return json(
+            { error: err instanceof Error ? err.message : 'Missing Supabase service role key' },
+            { status: 500 }
+        );
     }
-
-    const supabase = createClient(PUBLIC_SUPABASE_URL, serviceKey, {
-        auth: { persistSession: false, autoRefreshToken: false }
-    });
 
     const singleMatchParam = url.searchParams.get('matchId');
     const force = url.searchParams.get('force') === 'true';
@@ -69,6 +70,8 @@ async function runSync(url: URL) {
             }
 
             const { match, summaryLabel } = bundle;
+            const matchDataJson = JSON.parse(JSON.stringify(match)) as NonNullable<Json>;
+
             const { error: upsertErr } = await supabase
                 .schema('wardogs')
                 .from('matches')
@@ -81,7 +84,7 @@ async function runSync(url: URL) {
                         weather: match.weather,
                         is_rated: match.isRated,
                         summary_label: summaryLabel,
-                        match_data: match,
+                        match_data: matchDataJson,
                         updated_at: new Date().toISOString()
                     },
                     { onConflict: 'match_id' }

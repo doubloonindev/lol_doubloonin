@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { uiState } from '$lib/state/ui.svelte';
     import Doubloon from '$lib/components/pirate/Doubloon.svelte';
+    import ChampionAvatar from '$lib/components/lol/ChampionAvatar.svelte';
 
     type ArchChampion = {
         id: string;
@@ -92,7 +93,6 @@
                     viewBox="0 0 140 44"
                     style="transform: rotate({angle}deg) translateX({radius + RIM_HALF - 3}px);"
                 >
-                    <!-- Larger brass ferrule collar exiting the rim -->
                     <rect
                         x="0"
                         y="7"
@@ -103,7 +103,6 @@
                         stroke="#1f1107"
                         stroke-width="1.4"
                     />
-                    <!-- Larger lathe-turned oak grip and pommel knob -->
                     <path
                         d="M 13 13
                            C 24 13, 30 5, 49 5
@@ -123,7 +122,6 @@
                         stroke-width="1.5"
                         stroke-linejoin="round"
                     />
-                    <!-- Carved brass waist band -->
                     <rect
                         x="88"
                         y="13.5"
@@ -134,7 +132,6 @@
                         stroke="#1f1107"
                         stroke-width="1"
                     />
-                    <!-- Subtle sheen on top of grip & knob -->
                     <path
                         d="M 25 11.5 Q 49 7.5 69 11.5"
                         fill="none"
@@ -190,7 +187,12 @@
                 onfocus={() => (isFocused = true)}
                 onblur={() => (isFocused = false)}
             >
-                <img src={champ.image} alt={champ.displayName} class="wheel-avatar" />
+                <ChampionAvatar
+                    champion={champ}
+                    alt={champ.displayName}
+                    size={64}
+                    surface="helm"
+                />
 
                 <Doubloon size="sm" surface="dark" class="wheel-coin">
                     <span
@@ -229,15 +231,12 @@
         pointer-events: none;
     }
 
-    /* Main Thick Oak Rim */
     .helm-rim {
         position: absolute;
         box-sizing: border-box;
         border-radius: 50%;
         border: 50px solid #4a2d18;
         z-index: 2;
-
-        /* Inner & outer raised brass hoops with dark bevel outlines */
         box-shadow:
             inset 0 0 0 2px #1c0f06,
             inset 0 0 0 6px #a88032,
@@ -249,7 +248,6 @@
             0 0 18px 6px rgba(0, 0, 0, 0.65);
     }
 
-    /* Rounded timber highlight running around the 50px border face */
     .helm-rim::before {
         content: "";
         position: absolute;
@@ -268,7 +266,6 @@
         );
     }
 
-    /* Secondary Inner Oak Ring */
     .helm-inner-ring {
         position: absolute;
         box-sizing: border-box;
@@ -283,7 +280,6 @@
             0 0 10px 2px rgba(0, 0, 0, 0.55);
     }
 
-    /* Heavier Turned Wooden Spokes */
     .helm-spoke {
         position: absolute;
         left: 0;
@@ -302,7 +298,6 @@
         box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
     }
 
-    /* Brass Collar & Rivets Where Spoke Meets the Outer Rim */
     .helm-spoke::after {
         content: "";
         position: absolute;
@@ -319,7 +314,6 @@
             linear-gradient(to bottom, #422c0d 0%, #c9a046 32%, #f0cf7d 50%, #997023 76%, #352208 100%);
     }
 
-    /* Brass Collar Where Spoke Exits the Inner Support Ring */
     .helm-spoke::before {
         content: "";
         position: absolute;
@@ -333,7 +327,6 @@
         background: linear-gradient(to bottom, #3b270b 0%, #be943d 34%, #ebd082 50%, #8c661e 76%, #2e1d07 100%);
     }
 
-    /* Outward Lathe-Turned Handle (centered at y = 22) */
     .helm-handle {
         position: absolute;
         left: 0;
@@ -343,7 +336,6 @@
         filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.72));
     }
 
-    /* Central Hub */
     .helm-hub {
         position: absolute;
         left: -70px;
@@ -374,28 +366,11 @@
         z-index: 15;
     }
 
-    /* Circular Brass Porthole Frame */
-    .wheel-avatar {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: 50%;
-        border: 3px solid #b88f39;
-        box-sizing: border-box;
-        background-color: #1e1b18;
-        box-shadow:
-            0 0 0 2px #241409,
-            0 0 0 4px #6d4f19,
-            0 4px 10px rgba(0, 0, 0, 0.75);
-        transition: transform 0.2s ease, border-color 0.2s ease;
-    }
-
-    .wheel-item:hover .wheel-avatar {
+    .wheel-item:hover .champion-avatar {
         transform: scale(1.14);
         border-color: #f0cf73;
     }
 
-    /* Gold Doubloon Seated Along the Spoke */
     .wheel-item :global(.wheel-coin) {
         position: absolute;
         right: 100%;
@@ -412,11 +387,9 @@
         --coin-font: 1.15rem;
         --depth-x: -3px;
         --depth-y: 2px;
-        /* Single lighter shadow keeps 60fps smooth across ~173 rotating coins */
         filter: drop-shadow(-2px 3px 3px rgba(0, 0, 0, 0.72));
     }
 
-    /* Spin the coin when hovering the champion medallion */
     .wheel-item:hover :global(.wheel-coin .doubloon) {
         transform: rotate(-6deg);
     }

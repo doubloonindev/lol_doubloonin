@@ -331,7 +331,7 @@ export async function scrapeWardogsMatch(
                 slug: side.teamId,
                 faction,
                 score: Number(side.score ?? 0),
-                points: side.points != null ? Number(side.points) : undefined,
+                // points: side.points != null ? Number(side.points) : undefined,
                 kills,
                 deaths,
                 kd: deaths > 0 ? kills / deaths : kills,

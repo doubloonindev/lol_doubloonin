@@ -2,6 +2,7 @@
     import { uiState } from '$lib/state/ui.svelte';
     import Parchment from '$lib/components/pirate/Parchment.svelte';
     import Doubloon from '$lib/components/pirate/Doubloon.svelte';
+    import ChampionAvatar from '$lib/components/lol/ChampionAvatar.svelte';
 
     type Mover = {
         champion_id: number;
@@ -60,7 +61,17 @@
             </span>
         </Doubloon>
 
-        <img src={mover.image} alt={mover.champion_name} class="mover-avatar" />
+        <ChampionAvatar
+    champion={{
+        id: mover.champion_id,
+        displayName: mover.champion_name,
+        alias: mover.champion_alias,
+        image: mover.image
+    }}
+    alt={mover.champion_name}
+    size={32}
+    surface="parchment"
+/>
         <span class="mover-name">{mover.champion_alias}</span>
 
         <span class="mover-delta" class:gainer={direction === 'up'} class:loser={direction === 'down'}>

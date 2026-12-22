@@ -1,3 +1,5 @@
+import type { EloLadderEntry } from './parseStandingsHtml';
+
 export type FactionName = 'Valkyra' | 'Manticore' | 'Lonestar';
 
 export interface MatchTeam {
@@ -7,7 +9,6 @@ export interface MatchTeam {
     slug: string;
     faction: FactionName;
     score: number;
-    points?: number; // e.g. 5, 3, 1 for Reddit table
     kills: number;
     deaths: number;
     kd: number;
@@ -166,6 +167,61 @@ const ZH_WEAPONS: Record<string, string> = {
 
 const ZH_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
+const DISCORD_INTRO =
+    '> New to competitive WARDOGS? **Global Wardogs League (GWL)** is an organized community league where clans face off for the fun, glory, and bragging rights!';
+
+const KOOK_INTRO =
+    '首次了解竞技向 WARDOGS？Global Wardogs League (GWL) 是一个有组织的社区联赛，各战队为荣誉、乐趣与战绩而战！欢迎任何战队加入争夺最强之师。';
+
+function formatMapHeader(map: string, layout: string): string {
+    const cleanLayout = layout.trim();
+    if (!cleanLayout || cleanLayout.toLowerCase() === 'default') {
+        return map;
+    }
+    return `${map} (${cleanLayout})`;
+}
+
+function toAsciiSafe(text: string): string {
+    return text
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x00-\x7F]/g, '');
+}
+
+function isMatchTeam(entry: EloLadderEntry, m: WardogsMatch): boolean {
+    return m.teams.some(
+        (t) =>
+            (t.slug && entry.slug && t.slug === entry.slug) ||
+            (t.tag && entry.tag && t.tag.toUpperCase() === entry.tag.toUpperCase())
+    );
+}
+
+function buildEloDeltaMap(teams: MatchTeam[]): Map<string, number> {
+    const map = new Map<string, number>();
+    for (const t of teams) {
+        if (t.slug) map.set(`slug:${t.slug.toLowerCase()}`, t.eloDelta);
+        if (t.tag) map.set(`tag:${t.tag.toUpperCase()}`, t.eloDelta);
+    }
+    return map;
+}
+
+function lookupEloDelta(map: Map<string, number>, entry: EloLadderEntry): number | undefined {
+    return (
+        map.get(`slug:${entry.slug.toLowerCase()}`) ??
+        map.get(`tag:${entry.tag.toUpperCase()}`)
+    );
+}
+
+function formatBracketedTeam(tag: string, name: string): string {
+    const cleanTag = tag.trim();
+    const cleanName = name.trim();
+    if (!cleanTag) return cleanName;
+    if (!cleanName) return `[${cleanTag}]`;
+    return cleanTag.toUpperCase() === cleanName.toUpperCase()
+        ? `[${cleanTag}]`
+        : `[${cleanTag}] ${cleanName}`;
+}
+
 function num(n: number): string {
     return n.toLocaleString('en-US');
 }
@@ -225,100 +281,123 @@ function formatKookDate(iso: string): string {
     return `${utcY}年${utcM}月${utcD}日（${utcW}）· ${utcTime} UTC（北京时间 ${bjParts}）`;
 }
 
-function formatElo(delta: number, mode: 'discord' | 'kook' | 'reddit'): string {
+function formatEloDeltaBadge(delta: number, mode: 'discord' | 'kook' | 'reddit'): string {
     const abs = Math.abs(delta);
     if (mode === 'discord') {
         const icon = delta >= 0 ? ':green_square::small_red_triangle:' : ':red_square::small_red_triangle_down:';
-        return `${icon}${abs} Elo`;
+        return `${icon}${abs}`;
     }
     const icon = delta >= 0 ? '🟩🔺' : '🟥🔻';
-    return mode === 'kook' ? `${icon}${abs} Elo` : `${icon}${abs}`;
+    return `${icon}${abs}`;
+}
+
+function formatElo(delta: number, mode: 'discord' | 'kook' | 'reddit'): string {
+    const badge = formatEloDeltaBadge(delta, mode);
+    return mode === 'reddit' ? badge : `${badge} Elo`;
 }
 
 // ============================================================================
 // 1. DISCORD FORMATTER
 // ============================================================================
-export function formatDiscordPost(m: WardogsMatch): string {
-    const ratedLabel = m.isRated ? (m.eloUpdated ? 'Rated (Elo Updated)' : 'Rated') : 'Unrated';
+export function formatDiscordPost(
+    m: WardogsMatch,
+    eloLadder?: EloLadderEntry[],
+    options: { includeLinks?: boolean; asciiSafe?: boolean } = {}
+): string {
+    const includeLinks = options.includeLinks ?? true;
+    const asciiSafe = options.asciiSafe ?? true;
+    const maybeAscii = (s: string) => (asciiSafe ? toAsciiSafe(s) : s);
+const ratedLabel = m.isRated ? (m.eloUpdated ? 'Rated · Elo Updated' : 'Rated') : 'Unrated';
+const eloByTeam = buildEloDeltaMap(m.teams);
+
+
     const lines: string[] = [
-        `## :trophy: Match Results — ${m.map} (${m.layout})`,
+        `## :trophy: ${formatMapHeader(m.map, m.layout)}`,
         `-# ${formatUtcEnglish(m.playedAtUtc)} · ${m.weather} · ${ratedLabel}`,
+        DISCORD_INTRO,
         '',
         '### :bar_chart: Standings'
     ];
 
     for (const t of m.teams) {
         const dot = FACTION_META[t.faction].discord;
+        const label = maybeAscii(`${t.tag} ${t.name}`);
+        const teamName = includeLinks
+            ? `[${label}](<https://gwl.gg/teams/${t.slug}>)`
+            : label;
         lines.push(
-            `${discordMedal(t.rank)} **${ordinal(t.rank)} — [${t.tag} ${t.name}](<https://gwl.gg/teams/${t.slug}>)** ${dot} ${t.faction}`
-        );
-        lines.push(
-            `> **Score: ${t.score}** · \`${num(t.kills)}K / ${num(t.deaths)}D (${t.kd.toFixed(2)} K/D)\` · ${formatElo(t.eloDelta, 'discord')}`
+            `${discordMedal(t.rank)} **${ordinal(t.rank)} — ${teamName}** ${dot} ${t.faction}`,
+            `> **${t.score} pts** · \`${num(t.kills)}K/${num(t.deaths)}D (${t.kd.toFixed(2)} K/D)\``
         );
     }
 
-    lines.push('', '### :military_medal: Match Honours');
+    lines.push('', '### :military_medal: Honours');
     const a = m.awards;
     const sameMvpAndKd = a.mvp && a.bestKd && a.mvp.player === a.bestKd.player;
 
+    // Honours
     if (a.mvp) {
         const extras: string[] = [`${a.mvp.kd.toFixed(2)} K/D`];
-        if (a.mvp.vehicleKills) extras.push(`${a.mvp.vehicleKills} vehicle kills`);
-        if (a.mvp.ricochets) extras.push(`${a.mvp.ricochets} ricochets`);
-        const title = sameMvpAndKd ? 'MVP / Most Kills / Best K/D' : 'MVP / Most Kills';
-        lines.push(
-            `- :trophy: **${title}:** \`${a.mvp.player}\` — **${a.mvp.kills}K / ${a.mvp.deaths}D** (${extras.join(' · ')})`
-        );
+        if (a.mvp.vehicleKills) extras.push(`${a.mvp.vehicleKills} veh`);
+        if (a.mvp.ricochets) extras.push(`${a.mvp.ricochets} ric`);
+        const title = sameMvpAndKd ? 'MVP / Kills / K/D' : 'MVP / Kills';
+        lines.push(`- :trophy: **${title}:** \`${maybeAscii(a.mvp.player)}\` — **${a.mvp.kills}K/${a.mvp.deaths}D** (${extras.join(' · ')})`);
     }
     if (a.bestKd && !sameMvpAndKd) {
-        lines.push(
-            `- :chart_with_upwards_trend: **Best K/D:** \`${a.bestKd.player}\` — **${a.bestKd.kd.toFixed(2)} K/D** (${a.bestKd.kills}K / ${a.bestKd.deaths}D)`
-        );
+        lines.push(`- :chart_with_upwards_trend: **Best K/D:** \`${maybeAscii(a.bestKd.player)}\` — **${a.bestKd.kd.toFixed(2)}** (${a.bestKd.kills}K/${a.bestKd.deaths}D)`);
     }
     if (a.longestStreak) {
-        lines.push(`- :fire: **Longest Streak:** \`${a.longestStreak.player}\` — **${a.longestStreak.streak} kills**`);
+        lines.push(`- :fire: **Streak:** \`${maybeAscii(a.longestStreak.player)}\` — **${a.longestStreak.streak}**`);
     }
     if (a.firstBlood) {
-        lines.push(`- :drop_of_blood: **First Blood:** \`${a.firstBlood.player}\` *(eliminated ${a.firstBlood.victim})*`);
+        lines.push(`- :drop_of_blood: **First Blood:** \`${maybeAscii(a.firstBlood.player)}\` *(vs ${maybeAscii(a.firstBlood.victim)})*`);
     }
     if (a.mostHeadshots) {
-        lines.push(`- :dart: **Most Headshots:** \`${a.mostHeadshots.player}\` — **${a.mostHeadshots.headshots} HS**`);
+        lines.push(`- :dart: **Headshots:** \`${maybeAscii(a.mostHeadshots.player)}\` — **${a.mostHeadshots.headshots}**`);
     }
     if (a.longestShot) {
-        lines.push(
-            `- :telescope: **Longest Shot:** \`${a.longestShot.player}\` — **${a.longestShot.distanceMeters} m** *(${a.longestShot.weapon})*`
-        );
-    }
-    if (a.wallbanger) {
-        lines.push(`- :bricks: **Wallbanger:** \`${a.wallbanger.player}\` — **${a.wallbanger.coverKills} cover kills**`);
-    }
-    if (a.survivor) {
-        const unit = a.survivor.deaths === 1 ? 'death' : 'deaths';
-        lines.push(`- :heart: **Survivor:** \`${a.survivor.player}\` — **${a.survivor.deaths} ${unit}**`);
+        lines.push(`- :telescope: **Longest:** \`${maybeAscii(a.longestShot.player)}\` — **${a.longestShot.distanceMeters}m** *(${maybeAscii(a.longestShot.weapon)})*`);
     }
 
-    lines.push('', '### :crossed_swords: Top 5 Players');
+    lines.push('', '### :crossed_swords: Top 5');
+    // Top 5
     m.topPlayers.slice(0, 5).forEach((p, idx) => {
         const dot = FACTION_META[p.faction].discord;
         lines.push(
-            `${idx + 1}. ${dot} \`${p.name}\` — **${p.kills}K / ${p.deaths}D** (\`${p.kd.toFixed(2)}\` · ${p.headshots} HS)`
+            `${idx + 1}. ${dot} \`${maybeAscii(p.name)}\` — **${p.kills}K/${p.deaths}D** (\`${p.kd.toFixed(2)}\` · ${p.headshots} HS)`
         );
     });
 
-    const topWeapons = m.weapons
-        .slice(0, 4)
-        .map((w) => `${w.name} (\`${num(w.kills)}\`)`)
-        .join(', ');
+    if (m.weapons.length > 0) {
+        lines.push('', '### :gun: Top Weapons');
+        m.weapons.slice(0, 5).forEach((w, idx) => {
+            const hs = w.headshots > 0 ? ` · ${num(w.headshots)} HS` : '';
+            lines.push(`${idx + 1}. **${maybeAscii(w.name)}** — \`${num(w.kills)}K\`${hs}`);
+        });
+    }
 
-    lines.push(
-        '',
-        '### :chart_with_upwards_trend: Match Snapshot',
-        `- **Totals:** \`${num(m.totals.kills)}\` kills · \`${num(m.totals.headshots)}\` headshots (${m.totals.headshotPct}%) · \`${num(m.totals.teamkills)}\` TKs · \`${m.totals.players}\` players`,
-        `- **Pace & Range:** \`${m.totals.killsPerMin.toFixed(1)}\` kills/min (${m.totals.durationMinutes} min) · \`${m.totals.avgDistanceMeters.toFixed(1)} m\` avg. distance`,
-        `- **Top Weapons:** ${topWeapons}`,
-        '',
-        `:link: **[View Full Match Stats on GWL.gg](https://gwl.gg/matches/${m.id})**`
-    );
+    // Elo Ladder
+    if (eloLadder && eloLadder.length > 0) {
+        const display = eloLadder.filter((e) => e.rank <= 10 || isMatchTeam(e, m));
+        lines.push('', '### :medal: Elo Ladder');
+        for (const e of display) {
+            const played = isMatchTeam(e, m);
+            const delta = lookupEloDelta(eloByTeam, e);
+            const deltaPrefix =
+                delta !== undefined ? `${formatEloDeltaBadge(delta, 'discord')} ` : '';
+            const teamLabel = maybeAscii(formatBracketedTeam(e.tag, e.name));
+            const line = played
+                ? `${e.rank}. **${deltaPrefix}${teamLabel}**`
+                : `${e.rank}. ${teamLabel}`;
+            lines.push(`${line} \`${num(e.elo)}\``);
+        }
+    }
+
+    if (includeLinks) {
+        lines.push('', `:link: **[GWL.gg Match #${m.id}](https://gwl.gg/matches/${m.id})**`);
+    } else {
+        lines.push('', `:link: **GWL.gg Match #${m.id}**`);
+    }
 
     return lines.join('\n');
 }
@@ -326,14 +405,22 @@ export function formatDiscordPost(m: WardogsMatch): string {
 // ============================================================================
 // 2. KOOK FORMATTER (CHINESE)
 // ============================================================================
-export function formatKookPost(m: WardogsMatch): string {
+export function formatKookPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]): string {
     const weatherZh = ZH_WEATHER[m.weather] ?? m.weather;
     const ratedZh = m.isRated ? '排位赛' : '非排位赛';
     const divider = '━━━━━━━━━━━━━━━━━━━━━━';
+    const eloByTeam = buildEloDeltaMap(m.teams);
+
+    const cleanLayoutZh = translateLayoutZh(m.layout);
+    const titleZh =
+        !cleanLayoutZh || cleanLayoutZh.toLowerCase() === 'default' || cleanLayoutZh === '默认'
+            ? `🏆 比赛结果 — ${m.map}`
+            : `🏆 比赛结果 — ${m.map}（${cleanLayoutZh}）`;
 
     const lines: string[] = [
-        `🏆 比赛结果 — ${m.map}（${translateLayoutZh(m.layout)}）`,
+        titleZh,
         `${formatKookDate(m.playedAtUtc)} · ${weatherZh} · ${ratedZh}`,
+        KOOK_INTRO,
         divider,
         '',
         '【 📊 比赛排名 】'
@@ -344,7 +431,7 @@ export function formatKookPost(m: WardogsMatch): string {
         const scoreStr = String(t.score).padEnd(3, ' ');
         lines.push(
             `${unicodeMedal(t.rank)} 第${t.rank}名 · ${t.tag} ${t.name} (${dot} ${t.faction})`,
-            `▎ 得分：${scoreStr}｜ ${num(t.kills)}杀 / ${num(t.deaths)}死 (${t.kd.toFixed(2)} K/D) ｜ ${formatElo(t.eloDelta, 'kook')}`,
+            `▎ 得分：${scoreStr}｜ ${num(t.kills)}杀 / ${num(t.deaths)}死 (${t.kd.toFixed(2)} K/D)`,
             ''
         );
     }
@@ -402,11 +489,21 @@ export function formatKookPost(m: WardogsMatch): string {
         '【 📈 比赛数据概览 】',
         `- 总计：${num(m.totals.kills)}次击杀 · ${num(m.totals.headshots)}次爆头 (${m.totals.headshotPct}%) · ${num(m.totals.teamkills)}次误伤队友 · ${m.totals.players}名玩家`,
         `- 节奏与距离：${m.totals.killsPerMin.toFixed(1)} 击杀/分钟（时长${m.totals.durationMinutes}分钟）· 平均交战距离 ${m.totals.avgDistanceMeters.toFixed(1)}米`,
-        `- 热门武器：${topWeaponsZh}`,
-        '',
-        '🔗 查看完整战绩数据：',
-        `https://gwl.gg/matches/${m.id}`
+        `- 热门武器：${topWeaponsZh}`
     );
+
+    if (eloLadder && eloLadder.length > 0) {
+        lines.push('', divider, '', '【 🏆 Elo 总榜 】');
+        for (const e of eloLadder) {
+            const teamLabel = formatBracketedTeam(e.tag, e.name);
+            const delta = lookupEloDelta(eloByTeam, e);
+            const deltaBadge =
+                delta !== undefined ? `${formatEloDeltaBadge(delta, 'kook')} ` : '';
+            lines.push(`${e.rank}. ${deltaBadge}${teamLabel} ${num(e.elo)}（${e.played}场）`);
+        }
+    }
+
+    lines.push('', '🔗 查看完整战绩数据：', `https://gwl.gg/matches/${m.id}`);
 
     return lines.join('\n');
 }
@@ -414,8 +511,9 @@ export function formatKookPost(m: WardogsMatch): string {
 // ============================================================================
 // 3. REDDIT FORMATTER
 // ============================================================================
-export function formatRedditPost(m: WardogsMatch): string {
+export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]): string {
     const ratedLabel = m.isRated ? (m.eloUpdated ? 'Rated (Elo Updated)' : 'Rated') : 'Unrated';
+    const eloByTeam = buildEloDeltaMap(m.teams);
     const topBucket = m.distanceBuckets?.reduce(
         (best, cur) => (cur.kills > best.kills ? cur : best),
         m.distanceBuckets[0]
@@ -425,21 +523,20 @@ export function formatRedditPost(m: WardogsMatch): string {
         `__🗓️ Match Results — ${m.map} (${m.layout} · ${m.weather})__    `,
         `*${formatUtcEnglish(m.playedAtUtc)} · ${ratedLabel}*    `,
         `[📊 Full Match Stats on GWL.gg](https://gwl.gg/matches/${m.id})    `,
+        '',
+        '> New to competitive WARDOGS? **Global Wardogs League (GWL)** is an organized community league where clans face off for the fun, glory, and bragging rights!  Any team is welcome to join for their chance to be a top dog.',
         '&nbsp;',
         '',
         '__🏆 Match Standings:__    ',
         '',
-        '| Rank | Team | Faction | Score | Points | Elo |',
-        '|-|-|-|-|-|-|'
+        '| Rank | Team | Faction | Score | Elo |',
+        '|-|-|-|-|-|'
     ];
 
-    const defaultPts = [5, 3, 1];
     for (const t of m.teams) {
         const dot = FACTION_META[t.faction].unicode;
-        const pts = t.points ?? defaultPts[t.rank - 1] ?? 0;
-        const ptsLabel = pts === 1 ? '1 pt' : `${pts} pts`;
         lines.push(
-            `| ${unicodeMedal(t.rank)} ${t.rank} | [**${t.tag}** ${t.name}](https://gwl.gg/teams/${t.slug}) | ${dot} ${t.faction} | ${t.score} | ${ptsLabel} | ${formatElo(t.eloDelta, 'reddit')} |`
+            `| ${unicodeMedal(t.rank)} ${t.rank} | [**${t.tag}** ${t.name}](https://gwl.gg/teams/${t.slug}) | ${dot} ${t.faction} | ${t.score} | ${formatElo(t.eloDelta, 'reddit')} |`
         );
     }
 
@@ -569,6 +666,41 @@ export function formatRedditPost(m: WardogsMatch): string {
                 lines.push(`| **${b.range}** | **${num(b.kills)}** | **${b.sharePct}%** |`);
             } else {
                 lines.push(`| ${b.range} | ${num(b.kills)} | ${b.sharePct}% |`);
+            }
+        }
+    }
+
+    if (eloLadder && eloLadder.length > 0) {
+        lines.push(
+            '',
+            '&nbsp;',
+            '',
+            '---',
+            '',
+            '__🏆 Overall Elo Ladder:__    ',
+            '',
+            '| Rank | Team | Region | Played | Elo |',
+            '|-|-|-|-|-|'
+        );
+
+        for (const e of eloLadder) {
+            const played = isMatchTeam(e, m);
+            const delta = lookupEloDelta(eloByTeam, e);
+            const deltaBadge =
+                delta !== undefined ? ` ${formatEloDeltaBadge(delta, 'reddit')}` : '';
+            const teamLabel = formatBracketedTeam(e.tag, e.name);
+            const teamLink = e.slug
+                ? `[${teamLabel}](https://gwl.gg/teams/${e.slug})`
+                : teamLabel;
+            const eloStr = `${num(e.elo)}${deltaBadge}`;
+            if (played) {
+                lines.push(
+                    `| **${e.rank}** | **${teamLink}** | **${e.region}** | **${e.played}** | **${eloStr}** |`
+                );
+            } else {
+                lines.push(
+                    `| ${e.rank} | ${teamLink} | ${e.region} | ${e.played} | ${eloStr} |`
+                );
             }
         }
     }

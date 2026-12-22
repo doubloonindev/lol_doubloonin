@@ -5,9 +5,11 @@
         formatRedditPost,
         type WardogsMatch
     } from '$lib/features/wardogs/formatMatchPosts';
+    import { parseWardogsMatchHtml } from '$lib/features/wardogs/parseMatchHtml';
+    import { parseStandingsHtml, type EloLadderEntry } from '$lib/features/wardogs/parseStandingsHtml';
     import type { RecentMatchSummary } from './+page.server';
 
-    type Platform = 'discord' | 'kook' | 'reddit';
+    type Platform = 'discord' | 'discordNoLinks' | 'kook' | 'reddit';
 
     let {
         data
@@ -23,18 +25,32 @@
     let copied = $state(false);
     let matchInput = $state('');
 
-    let outputs = $derived.by(() => {
-        if (!data.match) return { discord: '', kook: '', reddit: '' };
-        return {
-            discord: formatDiscordPost(data.match),
-            kook: formatKookPost(data.match),
-            reddit: formatRedditPost(data.match)
-        };
-    });
+    let htmlInput = $state('');
+    let parsedMatch = $state<WardogsMatch | null>(null);
+    let parseError = $state<string | null>(null);
 
-    let activeText = $derived(outputs[activePlatform]);
-    let charCount = $derived(activeText.length);
-    let overDiscordLimit = $derived(activePlatform === 'discord' && charCount > 2000);
+    let eloHtmlInput = $state('');
+    let eloLadder = $state<EloLadderEntry[]>([]);
+    let eloParseError = $state<string | null>(null);
+
+    let activeMatch = $derived(parsedMatch ?? data.match);
+
+    let outputs = $derived.by(() => {
+    if (!activeMatch) return { discord: '', discordNoLinks: '', kook: '', reddit: '' };
+    const ladder = eloLadder.length > 0 ? eloLadder : undefined;
+    return {
+        discord: formatDiscordPost(activeMatch, ladder, { includeLinks: true }),
+        discordNoLinks: formatDiscordPost(activeMatch, ladder, { includeLinks: false }),
+        kook: formatKookPost(activeMatch, ladder),
+        reddit: formatRedditPost(activeMatch, ladder)
+    };
+});
+
+let activeText = $derived(outputs[activePlatform]);
+let charCount = $derived(activeText.length);
+let overDiscordLimit = $derived(
+    (activePlatform === 'discord' || activePlatform === 'discordNoLinks') && charCount > 2000
+);
 
     function formatShortDate(iso: string): string {
         return new Intl.DateTimeFormat('en-US', {
@@ -45,6 +61,62 @@
             hour12: false,
             timeZone: 'UTC'
         }).format(new Date(iso));
+    }
+
+    function handleParseHtml() {
+        parseError = null;
+        const trimmed = htmlInput.trim();
+        if (!trimmed) {
+            parseError = 'Paste the rendered match page HTML first.';
+            return;
+        }
+
+        try {
+            const match = parseWardogsMatchHtml(trimmed);
+            if (!match.teams.length && !match.topPlayers.length) {
+                parseError = 'Could not find match standings or players in that HTML. Make sure you copied the rendered page DOM.';
+                return;
+            }
+            parsedMatch = match;
+            copied = false;
+        } catch (err) {
+            parseError = err instanceof Error ? err.message : 'Failed to parse match HTML.';
+        }
+    }
+
+    function handleClearParsedHtml() {
+        parsedMatch = null;
+        parseError = null;
+        htmlInput = '';
+        copied = false;
+    }
+
+    function handleParseEloHtml() {
+        eloParseError = null;
+        const trimmed = eloHtmlInput.trim();
+        if (!trimmed) {
+            eloParseError = 'Paste the rendered standings page HTML first.';
+            return;
+        }
+
+        try {
+            const entries = parseStandingsHtml(trimmed);
+            if (entries.length === 0) {
+                eloParseError = 'No rated teams found. Make sure you copied the rendered gwl.gg/standings DOM.';
+                return;
+            }
+            eloLadder = entries;
+            copied = false;
+        } catch (err) {
+            eloParseError = err instanceof Error ? err.message : 'Failed to parse standings HTML.';
+        }
+    }
+
+    function handleClearEloHtml() {
+        eloLadder = [];
+        eloParseError = null;
+        eloHtmlInput = '';
+        copied = false;
     }
 
     function handleCopy() {
@@ -60,9 +132,12 @@
     <div class="utility-header">
         <div>
             <h2>War Dogs Match Post Generator</h2>
-            {#if data.match}
+            {#if activeMatch}
                 <p class="match-meta">
-                    Match #{data.match.id} · {data.match.map} ({data.match.layout})
+                    Match #{activeMatch.id || '?'} · {activeMatch.map} ({activeMatch.layout})
+                    {#if parsedMatch}
+                        <span class="source-pill">Local HTML Override</span>
+                    {/if}
                 </p>
             {/if}
         </div>
@@ -85,7 +160,11 @@
                 <a
                     href="?match={item.match_id}"
                     class="match-chip"
-                    class:selected={data.match?.id === item.match_id}
+                    class:selected={!parsedMatch && data.match?.id === item.match_id}
+                    onclick={() => {
+                        parsedMatch = null;
+                        parseError = null;
+                    }}
                 >
                     <span class="chip-top">
                         <strong>#{item.match_id}</strong>
@@ -98,17 +177,71 @@
         </div>
     {/if}
 
-    {#if data.error}
+    <details class="html-fallback" open={!data.match && !parsedMatch}>
+        <summary>Paste Rendered Match HTML (Fallback while API token is pending)</summary>
+        <div class="html-fallback-body">
+            <textarea
+                bind:value={htmlInput}
+                placeholder="In Chrome DevTools on gwl.gg/matches/..., right-click <html> -> Copy -> Copy outerHTML and paste here..."
+                class="html-input"
+            ></textarea>
+            <div class="html-actions">
+                <button type="button" class="load-btn" onclick={handleParseHtml}>
+                    Parse HTML
+                </button>
+                {#if parsedMatch}
+                    <button type="button" class="clear-btn" onclick={handleClearParsedHtml}>
+                        Use Cached / DB Match
+                    </button>
+                {/if}
+                {#if parseError}
+                    <span class="parse-error">{parseError}</span>
+                {/if}
+            </div>
+        </div>
+    </details>
+
+    <details class="html-fallback">
+        <summary>
+            Paste Elo Ladder HTML (Optional — bolds teams from this match)
+            {#if eloLadder.length > 0}
+                <span class="source-pill">{eloLadder.length} rated teams loaded</span>
+            {/if}
+        </summary>
+        <div class="html-fallback-body">
+            <textarea
+                bind:value={eloHtmlInput}
+                placeholder="In Chrome DevTools on gwl.gg/standings, right-click <html> -> Copy -> Copy outerHTML and paste here..."
+                class="html-input"
+            ></textarea>
+            <div class="html-actions">
+                <button type="button" class="load-btn" onclick={handleParseEloHtml}>
+                    Parse Elo Ladder
+                </button>
+                {#if eloLadder.length > 0}
+                    <button type="button" class="clear-btn" onclick={handleClearEloHtml}>
+                        Clear Ladder
+                    </button>
+                {/if}
+                {#if eloParseError}
+                    <span class="parse-error">{eloParseError}</span>
+                {/if}
+            </div>
+        </div>
+    </details>
+
+    {#if data.error && !parsedMatch}
         <div class="error-banner">{data.error}</div>
     {/if}
 
     <div class="toolbar">
         <div class="platform-tabs">
             {#each [
-                { id: 'discord', label: 'Discord' },
-                { id: 'kook', label: 'KOOK (中文)' },
-                { id: 'reddit', label: 'Reddit' }
-            ] as tab}
+    { id: 'discord', label: 'Discord' },
+    { id: 'discordNoLinks', label: 'Discord (No Links)' },
+    { id: 'kook', label: 'KOOK (中文)' },
+    { id: 'reddit', label: 'Reddit' }
+] as tab}
                 <button
                     type="button"
                     class="tab-btn"
@@ -144,7 +277,7 @@
         readonly
         class="markdown-output"
         value={activeText}
-        placeholder="Run /api/wardogs/sync or enter a GWL.gg match ID above to generate posts..."
+        placeholder="Paste rendered GWL.gg match HTML above, or load a cached match ID..."
         onclick={(e) => (e.target as HTMLTextAreaElement).select()}
     ></textarea>
 </div>
@@ -176,6 +309,18 @@
         margin: 4px 0 0;
         font-size: 0.85rem;
         color: #8b949e;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .source-pill {
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(212, 175, 55, 0.16);
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        color: #f1e0c6;
     }
 
     .match-loader {
@@ -193,7 +338,8 @@
         font-size: 0.85rem;
     }
 
-    .load-btn {
+    .load-btn,
+    .clear-btn {
         background: #21262d;
         border: 1px solid #30363d;
         color: #e5e7eb;
@@ -207,6 +353,16 @@
     .load-btn:hover {
         border-color: #d4af37;
         color: #f1e0c6;
+    }
+
+    .clear-btn {
+        background: transparent;
+        color: #8b949e;
+    }
+
+    .clear-btn:hover {
+        color: #e5e7eb;
+        border-color: #8b949e;
     }
 
     .recent-strip {
@@ -265,6 +421,54 @@
         font-size: 0.74rem;
         color: #8b949e;
         white-space: nowrap;
+    }
+
+    .html-fallback {
+        margin-bottom: 14px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid #30363d;
+        padding: 10px 14px;
+    }
+
+    .html-fallback summary {
+        cursor: pointer;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #f1e0c6;
+    }
+
+    .html-fallback-body {
+        margin-top: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .html-input {
+        width: 100%;
+        min-height: 110px;
+        box-sizing: border-box;
+        background: #121314;
+        color: #c9d1d9;
+        border: 1px solid #222527;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.8rem;
+        resize: vertical;
+    }
+
+    .html-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .parse-error {
+        font-size: 0.84rem;
+        color: #fca5a5;
     }
 
     .error-banner {

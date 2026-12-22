@@ -1,9 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
-import { PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { env } from '$env/dynamic/private';
+import { getSupabaseAdmin } from '$lib/server/supabaseAdmin';
 import { scrapeWardogsMatch } from '$lib/features/wardogs/gwlScraper';
 import type { WardogsMatch } from '$lib/features/wardogs/formatMatchPosts';
 import type { PageServerLoad } from './$types';
+import type { Json } from '$lib/models/database.types';
 
 export interface RecentMatchSummary {
     match_id: number;
@@ -57,34 +57,37 @@ export const load: PageServerLoad = async ({ url, locals: { supabase } }) => {
             if (!bundle) {
                 errorMsg = `Match #${requestedId} has no stats report available yet on GWL.gg.`;
             } else {
-                match = bundle.match;
+                const { match: scrapedMatch, summaryLabel } = bundle;
+                match = scrapedMatch;
 
-                // Cache it in Supabase if service role key is configured
-                if (env.SUPABASE_SERVICE_ROLE_KEY) {
-                    const admin = createClient(PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
-                        auth: { persistSession: false, autoRefreshToken: false }
-                    });
-                    const { error: upsertErr } = await admin
-                        .schema('wardogs')
-                        .from('matches')
-                        .upsert(
-                            {
-                                match_id: bundle.match.id,
-                                played_at: bundle.match.playedAtUtc,
-                                map_name: bundle.match.map,
-                                layout: bundle.match.layout,
-                                weather: bundle.match.weather,
-                                is_rated: bundle.match.isRated,
-                                summary_label: bundle.summaryLabel,
-                                match_data: bundle.match,
-                                updated_at: new Date().toISOString()
-                            },
-                            { onConflict: 'match_id' }
-                        );
+                // Cache it in Supabase if an admin service key is configured
+                try {
+                    const admin = getSupabaseAdmin();
+                   const matchDataJson = JSON.parse(JSON.stringify(scrapedMatch)) as NonNullable<Json>;
+
+const { error: upsertErr } = await admin
+    .schema('wardogs')
+    .from('matches')
+    .upsert(
+        {
+            match_id: scrapedMatch.id,
+            played_at: scrapedMatch.playedAtUtc,
+            map_name: scrapedMatch.map,
+            layout: scrapedMatch.layout,
+            weather: scrapedMatch.weather,
+            is_rated: scrapedMatch.isRated,
+            summary_label: summaryLabel,
+            match_data: matchDataJson,
+            updated_at: new Date().toISOString()
+        },
+        { onConflict: 'match_id' }
+    );
 
                     if (upsertErr) {
-                        errorMsg = `Scraped match #${bundle.match.id}, but failed to cache: ${upsertErr.message}`;
+                        errorMsg = `Scraped match #${scrapedMatch.id}, but failed to cache: ${upsertErr.message}`;
                     }
+                } catch {
+                    // Skip caching if no service role key is configured in this environment
                 }
             }
         } catch (err) {
