@@ -5,6 +5,19 @@ export type WarzoneSystem = Database['eve']['Tables']['warzone_systems']['Row'];
 export type CurrentFactionPayout = Database['eve']['Views']['current_faction_payouts']['Row'];
 export type MarketAssetRow = Database['public']['Tables']['market_assets']['Row'];
 
+const EVE_FACTION_ICON_BASE = '/assets/images/eve/faction-icons';
+
+export function getEveFactionHref(factionOrName: number | string): string {
+    const meta = getEveFactionMeta(factionOrName);
+    return meta ? `/eve/${encodeURIComponent(meta.slug)}` : '/eve';
+}
+
+export function getEveFactionIconSrc(factionOrName: number | string): string {
+    const meta = getEveFactionMeta(factionOrName);
+    const slug = meta?.slug ?? 'caldari';
+    return `${EVE_FACTION_ICON_BASE}/${slug}.webp`;
+}
+
 export interface EveFactionMeta {
     id: number;
     slug: 'caldari' | 'minmatar' | 'amarr' | 'gallente' | 'guristas' | 'angel';

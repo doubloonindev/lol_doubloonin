@@ -1,6 +1,6 @@
 // src/routes/+page.server.ts
 import type { PageServerLoad } from './$types';
-import { getChampionIconSrc } from '$lib/utils/lolAssets';
+import { getChampionIconSrc } from '$lib/types/lol';
 
 export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } }) => {
     setHeaders({ 'cache-control': 'public, max-age=60' });

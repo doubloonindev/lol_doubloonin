@@ -1,46 +1,41 @@
 <script lang="ts">
-    import { getEveFactionSlug } from "$lib/types/eve";
+    import { getAssetHref } from "$lib/utils/assets";
 
     let { transactions = [] }: { transactions: any[] } = $props();
 
-    // ✨ NEW: State to track which tab is currently selected
-    let activeTab = $state('ALL');
+    let activeTab = $state("ALL");
 
-    // ✨ NEW: Instantly filter the list whenever the tab changes
     let filteredTransactions = $derived(
-        activeTab === 'ALL' 
-            ? transactions 
-            : activeTab === 'PAYOUT_CLAIM'
-                ? transactions.filter(tx => tx.transaction_type === 'PAYOUT_CLAIM' || tx.transaction_type === 'STREAK_BONUS')
-                : transactions.filter(tx => tx.transaction_type === activeTab)
+        activeTab === "ALL"
+            ? transactions
+            : activeTab === "PAYOUT_CLAIM"
+                ? transactions.filter(
+                      (tx) =>
+                          tx.transaction_type === "PAYOUT_CLAIM" ||
+                          tx.transaction_type === "STREAK_BONUS"
+                  )
+                : transactions.filter((tx) => tx.transaction_type === activeTab)
     );
 
-    // Helper to format timestamps into readable strings
     const formatDate = (dateString: string) => {
         const d = new Date(dateString);
-        return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + 
-               " at " + 
-               d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        return (
+            d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+            " at " +
+            d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+        );
     };
 
     function getTransactionHref(tx: any): string | null {
-    if (tx.transaction_type !== "BUY" && tx.transaction_type !== "SELL") {
-        return null;
+        if (tx.transaction_type !== "BUY" && tx.transaction_type !== "SELL") {
+            return null;
+        }
+
+        return getAssetHref({
+            name: tx.asset_name,
+            namespace: tx.game_namespace
+        });
     }
-
-    const ns = String(tx.game_namespace ?? "").toLowerCase();
-    const name = String(tx.asset_name ?? "").trim();
-    if (!name) return null;
-
-    if (ns.includes("eve") || ns.includes("faction")) {
-        const slug = getEveFactionSlug(name);
-        return slug ? `/eve/${encodeURIComponent(slug)}` : "/eve";
-    }
-
-    // Default to LoL champion alias route
-    const alias = name.replace(/\s+/g, "");
-    return `/lol/${encodeURIComponent(alias)}`;
-}
 </script>
 
 <div class="transactions-section">

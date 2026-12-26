@@ -1,6 +1,6 @@
 <!-- src/lib/components/lol/ChampionAvatar.svelte -->
 <script lang="ts">
-    import { getChampionIconSrc, type ChampionIconInput } from '$lib/utils/lolAssets';
+    import { getChampionIconSrc, type ChampionIconInput } from '$lib/types/lol';
 
     let {
         champion,

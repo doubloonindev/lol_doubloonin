@@ -1,7 +1,7 @@
 // src/routes/lol/champion/[name]/+page.server.ts
 import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
-import { getChampionIconSrc, getChampionSplashSrc } from '$lib/utils/lolAssets';
+import { getChampionIconSrc, getChampionSplashSrc } from '$lib/types/lol';
 
 interface TradeAssetResult {
     success: boolean;

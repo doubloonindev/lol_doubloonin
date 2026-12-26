@@ -1,73 +1,42 @@
 <script lang="ts">
-    import { getEveFactionSlug } from "$lib/types/eve";
     import type { ChestContributor } from "$lib/types/market";
     import Doubloon from "../pirate/Doubloon.svelte";
     import Parchment from "../pirate/Parchment.svelte";
+    import { getAssetHref as resolveAssetHref } from "$lib/utils/assets";
 
     let {
         contributors = [],
         totalPending = 0,
         elapsedMs = 0,
-        isClaimedZero = false,
-        hasUnclaimedTradeSinceClaim = false,
         title = "Chest Contribution Breakdown",
         maxHeight = "340px",
-        /** Pass owned categories e.g. ['lol_champion'] or ['eve_faction'] to gate escrow/settled rows */
+        /** Kept optional for backwards compatibility with any other pages passing it */
         ownedCategories = [],
-        /** Show insurgency/escrow rows even if no EVE faction is in ownedCategories */
-        includeUnownedEscrow = false,
-        /** Hide synthetic "Settled Positions" rows */
-        hideSettled = true,
         /** Single-column card layout for placing inside FinancialOverview's grid */
         compact = false
     }: {
         contributors?: ChestContributor[];
         totalPending?: number;
         elapsedMs?: number;
-        isClaimedZero?: boolean;
-        hasUnclaimedTradeSinceClaim?: boolean;
         title?: string;
         maxHeight?: string;
         ownedCategories?: string[];
-        includeUnownedEscrow?: boolean;
-        hideSettled?: boolean;
         compact?: boolean;
     } = $props();
 
     type LiveContributor = ChestContributor & {
         liveAmount: number;
         isNegative: boolean;
+        isSettled: boolean;
         percent: number;
     };
 
-    let hasOwnedEveFaction = $derived(
-        ownedCategories.some((c) => c.includes("eve") || c.includes("faction"))
-    );
-
     let items = $derived.by<LiveContributor[]>(() => {
-        if (isClaimedZero && Math.abs(totalPending) < 0.01) {
-            return [];
-        }
         if (contributors.length === 0) {
             return [];
         }
 
         const mapped = contributors
-            .filter((item) => {
-                const sourceType = item.sourceType as string;
-                if (item.id === "settled-positions") {
-                    if (isClaimedZero || !hasUnclaimedTradeSinceClaim) {
-                        return false;
-                    }
-                }
-                if (sourceType === "escrow_payout") {
-                    return includeUnownedEscrow || hasOwnedEveFaction;
-                }
-                if (hideSettled && sourceType === "settled") {
-                    return false;
-                }
-                return true;
-            })
             .map((item) => {
                 const liveDelta =
                     item.sourceType === "daily_yield" && item.dailyRate
@@ -77,11 +46,13 @@
                 const isNegative =
                     liveAmount < -0.0001 ||
                     (Math.abs(liveAmount) <= 0.0001 && (item.dailyRate ?? 0) < 0);
+                const isSettled = item.id.startsWith("settled-");
 
                 return {
                     ...item,
                     liveAmount,
                     isNegative,
+                    isSettled,
                     percent: 0
                 };
             })
@@ -94,34 +65,30 @@
         return mapped
             .map((item) => ({
                 ...item,
-                percent: totalMagnitude > 0.0001 ? (Math.abs(item.liveAmount) / totalMagnitude) * 100 : 0
+                percent:
+                    totalMagnitude > 0.0001
+                        ? (Math.abs(item.liveAmount) / totalMagnitude) * 100
+                        : 0
             }))
             .sort((a, b) => b.liveAmount - a.liveAmount);
     });
 
-    function getAssetHref(item: LiveContributor): string | null {
-        if (item.id === "settled-positions") {
-            return null;
-        }
 
-        if (item.id.startsWith("escrow-")) {
-            return "/eve";
-        }
-
-        if (item.id.startsWith("holding-")) {
-            if (item.category?.includes("lol")) {
-                const alias = item.name.trim().replace(/\s+/g, "");
-                return `/lol/${encodeURIComponent(alias)}`;
-            }
-
-            if (item.category === "eve_faction") {
-                const slug = getEveFactionSlug(item.name);
-                return slug ? `/eve/${encodeURIComponent(slug)}` : "/eve";
-            }
-        }
-
-        return null;
+function getAssetHref(item: LiveContributor): string | null {
+    if (item.id.startsWith("escrow-")) {
+        return "/eve";
     }
+
+    if (item.id.startsWith("holding-") || item.id.startsWith("settled-")) {
+        return resolveAssetHref({
+            name: item.name,
+            category: item.category
+        });
+    }
+
+    return null;
+}
+
 
     function formatDbl(val: number, decimals = 2): string {
         return val.toLocaleString("en-US", {
@@ -131,11 +98,71 @@
     }
 
     function formatSignedDbl(val: number, decimals = 2): string {
-        const normalized = Math.abs(val) < 0.0005 ? 0 : val;
+        const normalized = Math.abs(val) < 0.005 ? 0 : val;
         const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "+";
         return `${sign}${formatDbl(Math.abs(normalized), decimals)}`;
     }
 </script>
+
+{#snippet cardContent(item: LiveContributor)}
+    <div class="card-top">
+        <div class="name-block">
+            <span class="source-icon" aria-hidden="true">
+                {#if item.sourceType === "escrow_payout"}
+                    🏴‍☠️
+                {:else if item.isSettled}
+                    📜
+                {:else if item.category?.includes("lol")}
+                    ⚔️
+                {:else}
+                    🚀
+                {/if}
+            </span>
+
+            <div class="name-stack">
+                <div class="name-line">
+                    <span class="source-name">
+                        {item.name}
+                    </span>
+                    {#if item.sourceType === "escrow_payout"}
+                        <span class="source-pill escrow">INSURGENCY</span>
+                    {:else if item.isSettled}
+                        <span class="source-pill settled">SOLD</span>
+                    {/if}
+                </div>
+                {#if (item.isSettled || item.sourceType === "escrow_payout") && item.subtitle}
+                    <span class="row-subtitle">{item.subtitle}</span>
+                {/if}
+            </div>
+        </div>
+
+        <div class="coin-block" class:negative-coin={item.isNegative}>
+            <Doubloon
+                value={formatSignedDbl(item.liveAmount)}
+                size="sm"
+                surface="parchment"
+                ariaLabel={`${item.name}: ${formatSignedDbl(item.liveAmount)} DBL`}
+            />
+        </div>
+    </div>
+
+    <div class="card-bottom">
+        <div class="pct-bar-track">
+            <div
+                class="pct-bar-fill"
+                class:escrow={item.sourceType === "escrow_payout"}
+                class:negative={item.isNegative}
+                style="width: {Math.min(100, Math.max(2, Math.abs(item.percent)))}%"
+            ></div>
+        </div>
+
+        {#if Math.abs(totalPending) > 0.01}
+            <span class="source-pct" class:negative={item.isNegative}>
+                {item.percent.toFixed(1)}%
+            </span>
+        {/if}
+    </div>
+{/snippet}
 
 {#if items.length > 0}
     <section class="chest-breakdown-wrap" class:compact aria-label={title}>
@@ -147,65 +174,7 @@
                 </span>
             </div>
 
-            <div class="breakdown-grid" style:max-height={compact ? "none" : maxHeight}>
-                {#snippet cardContent(item: LiveContributor)}
-                    <div class="card-top">
-                        <div class="name-block">
-                            <span class="source-icon" aria-hidden="true">
-                                {#if item.sourceType === "escrow_payout"}
-                                    🏴‍☠️
-                                {:else if item.id === "settled-positions"}
-                                    📜
-                                {:else if item.category?.includes("lol")}
-                                    ⚔️
-                                {:else}
-                                    🚀
-                                {/if}
-                            </span>
-
-                            <div class="name-stack">
-                                <div class="name-line">
-                                    <span class="source-name">
-                                        {item.name}
-                                    </span>
-                                    {#if item.sourceType === "escrow_payout"}
-                                        <span class="source-pill escrow">INSURGENCY</span>
-                                    {/if}
-                                </div>
-                                {#if item.id === "settled-positions" && item.subtitle}
-                                    <span class="row-subtitle">{item.subtitle}</span>
-                                {/if}
-                            </div>
-                        </div>
-
-                        <div class="coin-block" class:negative-coin={item.isNegative}>
-                            <Doubloon
-                                value={formatSignedDbl(item.liveAmount)}
-                                size="sm"
-                                surface="parchment"
-                                ariaLabel={`${item.name}: ${formatSignedDbl(item.liveAmount)} DBL`}
-                            />
-                        </div>
-                    </div>
-
-                    <div class="card-bottom">
-                        <div class="pct-bar-track">
-                            <div
-                                class="pct-bar-fill"
-                                class:escrow={item.sourceType === "escrow_payout"}
-                                class:negative={item.isNegative}
-                                style="width: {Math.min(100, Math.max(2, Math.abs(item.percent)))}%"
-                            ></div>
-                        </div>
-
-                        {#if Math.abs(totalPending) > 0.01}
-                            <span class="source-pct" class:negative={item.isNegative}>
-                                {item.percent.toFixed(1)}%
-                            </span>
-                        {/if}
-                    </div>
-                {/snippet}
-
+            <div class="breakdown-grid" style:max-height={maxHeight}>
                 {#each items as item (item.id)}
                     {@const href = getAssetHref(item)}
 
@@ -250,6 +219,7 @@
         display: flex;
         flex-direction: column;
         flex: 1;
+        min-height: 0;
     }
 
     .breakdown-header {
@@ -258,8 +228,9 @@
         align-items: baseline;
         gap: 12px;
         padding-bottom: 0.75rem;
-        margin-bottom: 1.15rem;
+        margin-bottom: 0.95rem;
         border-bottom: 2px solid rgba(74, 42, 16, 0.5);
+        flex-shrink: 0;
     }
 
     .breakdown-title {
@@ -283,21 +254,44 @@
     .breakdown-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-        gap: 1rem;
+        gap: 0.85rem;
         overflow-y: auto;
-        padding: 4px 6px 8px 2px;
+        overscroll-behavior: contain;
+        min-height: 0;
+        padding: 4px 8px 8px 2px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(74, 42, 16, 0.55) rgba(74, 42, 16, 0.12);
     }
 
-.chest-breakdown-wrap.compact .breakdown-grid {
-    grid-template-columns: 1fr;
-    align-content: start;
-    overflow-y: visible;
-    flex: 1;
-}
+    .breakdown-grid::-webkit-scrollbar {
+        width: 7px;
+    }
 
-.chest-breakdown-wrap.compact .contributor-card {
-    align-self: start;
-}
+    .breakdown-grid::-webkit-scrollbar-track {
+        background: rgba(74, 42, 16, 0.12);
+        border-radius: 999px;
+    }
+
+    .breakdown-grid::-webkit-scrollbar-thumb {
+        background: rgba(74, 42, 16, 0.55);
+        border-radius: 999px;
+        border: 1px solid rgba(248, 234, 206, 0.25);
+    }
+
+    .breakdown-grid::-webkit-scrollbar-thumb:hover {
+        background: rgba(74, 42, 16, 0.78);
+    }
+
+    .chest-breakdown-wrap.compact .breakdown-grid {
+        grid-template-columns: 1fr;
+        align-content: start;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .chest-breakdown-wrap.compact .contributor-card {
+        align-self: start;
+    }
 
     .chest-breakdown-wrap.compact .row-subtitle {
         white-space: normal;
@@ -309,10 +303,10 @@
         background: rgba(29, 19, 12, 0.9);
         border: 1.5px solid rgba(212, 175, 55, 0.35);
         border-radius: 8px;
-        padding: 0.9rem 1.05rem;
+        padding: 0.85rem 1rem;
         display: flex;
         flex-direction: column;
-        gap: 0.65rem;
+        gap: 0.6rem;
         min-width: 0;
         box-shadow:
             inset 0 1px 0 rgba(248, 234, 206, 0.08),
@@ -375,17 +369,26 @@
         text-overflow: ellipsis;
     }
 
-    .source-pill.escrow {
+    .source-pill {
         font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
         font-size: 0.64rem;
         font-weight: 700;
         letter-spacing: 0.07em;
         padding: 0.14rem 0.48rem;
         border-radius: 999px;
+        flex-shrink: 0;
+    }
+
+    .source-pill.escrow {
         background: rgba(16, 185, 129, 0.2);
         color: #6ee7b7;
         border: 1px solid rgba(52, 211, 153, 0.45);
-        flex-shrink: 0;
+    }
+
+    .source-pill.settled {
+        background: rgba(212, 175, 55, 0.18);
+        color: #f2cf7d;
+        border: 1px solid rgba(212, 175, 55, 0.45);
     }
 
     .row-subtitle {

@@ -25,7 +25,6 @@
         bind:pendingPayout={data.profile.pendingPayout}
         engagement={data.engagement}
         hasTradedToday={data.hasTradedToday}
-        hasUnclaimedTradeSinceClaim={data.hasUnclaimedTradeSinceClaim}
         chestContributors={data.chestContributors}
         ownedCategories={data.ownedCategories}
     />
@@ -35,9 +34,7 @@
     </section>
 
     <section class="ledger-section">
-    
-            <TransactionHistory transactions={profile.transactions} />
-        
+        <TransactionHistory transactions={profile.transactions} />
     </section>
 
     <div class="bottom-actions">
@@ -66,15 +63,6 @@
 
     .ledger-section {
         width: 100%;
-    }
-
-    /* High-contrast ironwood backing for tables/lists inside parchment */
-    :global(.dark-ledger-surface .parchment-content) {
-        background: rgba(24, 15, 9, 0.88);
-        border: 1.5px solid rgba(212, 175, 55, 0.35);
-        border-radius: 8px;
-        color: #f8ead2;
-        box-shadow: inset 0 1px 0 rgba(248, 234, 206, 0.08);
     }
 
     .bottom-actions {

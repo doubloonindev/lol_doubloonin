@@ -152,10 +152,12 @@ export type Database = {
       user_escrow_payouts: {
         Row: {
           campaign_id: number
+          claimed_at: string | null
           created_at: string
           dbln_per_share: number
           faction_id: number
           id: number
+          remaining_dbln: number
           shares_held: number
           total_dbln: number
           user_id: string
@@ -163,20 +165,24 @@ export type Database = {
         ComputedFields: never
         Insert: {
           campaign_id: number
+          claimed_at?: string | null
           created_at?: string
           dbln_per_share: number
           faction_id: number
           id?: never
+          remaining_dbln?: number
           shares_held: number
           total_dbln: number
           user_id: string
         }
         Update: {
           campaign_id?: number
+          claimed_at?: string | null
           created_at?: string
           dbln_per_share?: number
           faction_id?: number
           id?: never
+          remaining_dbln?: number
           shares_held?: number
           total_dbln?: number
           user_id?: string

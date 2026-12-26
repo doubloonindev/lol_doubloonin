@@ -1,4 +1,5 @@
 <script lang="ts">
+    import '@fontsource/cinzel/700.css';
     import type { Snippet } from 'svelte';
 
     let {
@@ -23,15 +24,81 @@
         children?: Snippet;
     } = $props();
 
+    type CharToken = {
+        char: string;
+        kind: 'digit' | 'sign' | 'comma' | 'dot' | 'other';
+    };
+
+    function tokenize(str: string): CharToken[] {
+        return Array.from(str).map((char) => {
+            if (char >= '0' && char <= '9') return { char, kind: 'digit' };
+            if (char === '+' || char === '-' || char === '−') return { char, kind: 'sign' };
+            if (char === ',') return { char, kind: 'comma' };
+            if (char === '.') return { char, kind: 'dot' };
+            return { char, kind: 'other' };
+        });
+    }
+
+    let parsedNumeric = $derived.by(() => {
+        if (children || value === undefined || value === null) return null;
+        const raw = String(value).trim();
+        if (!/^[+\-−]?\d[\d,]*(?:\.\d+)?$/.test(raw)) return null;
+
+        const dotIndex = raw.indexOf('.');
+        if (dotIndex === -1) {
+            return {
+                hasDecimal: false,
+                intTokens: tokenize(raw),
+                fracTokens: [] as CharToken[]
+            };
+        }
+
+        return {
+            hasDecimal: true,
+            intTokens: tokenize(raw.slice(0, dotIndex)),
+            fracTokens: tokenize(raw.slice(dotIndex + 1))
+        };
+    });
+
+    // Only step down font size for very long numbers (10+ chars) so cards never overflow
+    let fontScale = $derived.by(() => {
+        if (value === undefined || value === null) return 1;
+        const len = String(value).trim().length;
+        if (len >= 12) return 0.76;
+        if (len >= 10) return 0.86;
+        return 1;
+    });
+
     let computedAriaLabel = $derived(
-        ariaLabel ?? (label && value !== undefined ? `${value} ${label}` : undefined)
+        ariaLabel ??
+            (value !== undefined
+                ? label
+                    ? `${value} ${label}`
+                    : String(value)
+                : undefined)
     );
 </script>
 
 {#snippet coinFace()}
-    <span class="emblem">
+    <span class="emblem" style:--font-scale={fontScale}>
         {#if children}
             {@render children()}
+        {:else if parsedNumeric}
+            <span class="num-readout" aria-hidden="true">
+                <span class="num-int">
+                    {#each parsedNumeric.intTokens as token}
+                        <span class="cell cell-{token.kind}">{token.char}</span>
+                    {/each}
+                </span>
+                {#if parsedNumeric.hasDecimal}
+                    <span class="cell cell-dot">.</span>
+                    <span class="num-frac">
+                        {#each parsedNumeric.fracTokens as token}
+                            <span class="cell cell-{token.kind}">{token.char}</span>
+                        {/each}
+                    </span>
+                {/if}
+            </span>
         {:else}
             {value}
         {/if}
@@ -93,30 +160,30 @@
         color: #f1e0c6;
     }
 
-    /* Size tokens scale coin dimensions and reeded edge depth proportionally */
+    /* Proportional coin size tokens with compact round min-widths */
     .size-sm {
         --coin-min-w: 58px;
         --coin-h: 40px;
-        --coin-pad-x: 0.7rem;
-        --coin-font: 1.35rem;
+        --coin-pad-x: 0.8rem;
+        --coin-font: 1.25rem;
         --depth-x: -3px;
         --depth-y: 2px;
     }
 
     .size-md {
-        --coin-min-w: 88px;
+        --coin-min-w: 82px;
         --coin-h: 60px;
-        --coin-pad-x: 1rem;
-        --coin-font: 2.1rem;
+        --coin-pad-x: 1.1rem;
+        --coin-font: 2rem;
         --depth-x: -5px;
         --depth-y: 3px;
     }
 
     .size-lg {
-        --coin-min-w: 112px;
+        --coin-min-w: 108px;
         --coin-h: 78px;
-        --coin-pad-x: 1.25rem;
-        --coin-font: 2.75rem;
+        --coin-pad-x: 1.35rem;
+        --coin-font: 2.6rem;
         --depth-x: -6px;
         --depth-y: 4px;
     }
@@ -125,12 +192,14 @@
         position: relative;
         box-sizing: border-box;
         min-width: var(--coin-min-w);
+        width: fit-content;
         height: var(--coin-h);
+        flex-shrink: 0;
         padding: 0 var(--coin-pad-x);
         display: inline-grid;
         place-items: center;
         font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-    font-weight: 700;
+        font-weight: 700;
         background: none;
         border: none;
         text-decoration: none;
@@ -198,12 +267,49 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: var(--coin-font);
+        font-size: calc(var(--coin-font) * var(--font-scale, 1));
         line-height: 1;
-        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
         color: #26160a;
         user-select: none;
         transform: translateY(-0.03em);
+    }
+
+    /* Synthetic tabular numerals anchored on the decimal point */
+    .num-readout {
+        display: inline-flex;
+        align-items: baseline;
+        justify-content: center;
+    }
+
+    .num-int {
+        display: inline-flex;
+        justify-content: flex-end;
+    }
+
+    .num-frac {
+        display: inline-flex;
+        justify-content: flex-start;
+    }
+
+    .cell {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .cell-digit {
+        width: 0.60em;
+    }
+
+    .cell-sign {
+        width: 0.6em;
+    }
+
+    .cell-comma,
+    .cell-dot {
+        width: 0.20em;
     }
 
     /* Flat In-Place Coin Spin on Hover */

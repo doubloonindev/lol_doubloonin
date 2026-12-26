@@ -23,19 +23,36 @@ export interface ChampionIconInput {
     image?: string | null;
     displayName?: string | null;
     alias?: string | null;
+    name?: string | null;
     id?: string | number | null;
 }
 
-function resolveChampionFileName(champ: ChampionIconInput): string | null {
-    const source =
+function resolveChampionLabel(champ: string | ChampionIconInput): string {
+    if (typeof champ === 'string') return champ.trim();
+    return String(
         champ.displayName ||
         champ.alias ||
-        (champ.id !== undefined && champ.id !== null ? String(champ.id) : '');
+        champ.name ||
+        (champ.id !== undefined && champ.id !== null ? String(champ.id) : '')
+    ).trim();
+}
 
+function resolveChampionFileName(champ: ChampionIconInput): string | null {
+    const source = resolveChampionLabel(champ);
     const slug = toChampionIconSlug(source);
     if (!slug) return null;
 
     return CHAMPION_FILE_OVERRIDES[slug.toLowerCase()] ?? slug;
+}
+
+/**
+ * Builds the LoL champion market route while preserving spaces
+ * (e.g. "Renata Glasc" -> "/lol/Renata%20Glasc").
+ */
+export function getChampionHref(champ: string | ChampionIconInput): string | null {
+    const label = resolveChampionLabel(champ);
+    if (!label) return null;
+    return `/lol/${encodeURIComponent(label)}`;
 }
 
 export function getChampionIconSrc(champ: ChampionIconInput): string {

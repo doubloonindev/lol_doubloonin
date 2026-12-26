@@ -2,7 +2,8 @@
     import "@fontsource/cinzel/700.css";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
-    import { getEveFactionMeta, getEveFactionSlug } from "$lib/types/eve";
+    import AssetIcon from "$lib/components/market/AssetIcon.svelte";
+    import { getAssetHref } from "$lib/utils/assets";
 
     let { portfolio }: { portfolio: any[] } = $props();
 
@@ -45,38 +46,6 @@
         const normalized = rounded === 0 ? 0 : rounded;
         const sign = normalized > 0 ? "+" : normalized < 0 ? "-" : "";
         return `${sign}${Math.abs(normalized).toLocaleString("en-US")}`;
-    }
-
-    function isEveHolding(item: any): boolean {
-        const cat = String(item?.category ?? "").toLowerCase();
-        return (
-            cat.includes("eve") ||
-            cat.includes("faction") ||
-            Boolean(getEveFactionMeta(item?.name ?? item?.alias ?? ""))
-        );
-    }
-
-    function getHoldingHref(item: any): string {
-        if (isEveHolding(item)) {
-            const slug = getEveFactionSlug(item.name ?? item.alias ?? "");
-            return slug ? `/eve/${encodeURIComponent(slug)}` : "/eve";
-        }
-
-        const alias = String(item.alias ?? item.name ?? "").trim().replace(/\s+/g, "");
-        return `/lol/${encodeURIComponent(alias)}`;
-    }
-
-    function getHoldingIcon(item: any): string {
-        if (isEveHolding(item)) {
-            const meta = getEveFactionMeta(item.name ?? item.alias ?? "");
-            if (meta) {
-                return `/assets/images/eve/faction-icons/${meta.slug}.webp`;
-            }
-            return "/assets/images/eve/faction-icons/caldari.webp";
-        }
-
-        const alias = String(item.alias ?? item.name ?? "").trim().replace(/\s+/g, "");
-        return `/assets/images/lol/champion-icons/${encodeURIComponent(alias)}.webp`;
     }
 </script>
 
@@ -155,14 +124,13 @@
                 </div>
 
                 {#each sortedPortfolio as item (item.id ?? item.alias)}
-                    {@const eve = isEveHolding(item)}
-                    <a href={getHoldingHref(item)} class="holding-row">
+                    <a href={getAssetHref(item) ?? "/"} class="holding-row">
                         <div class="col-asset">
-                            <img
-                                src={getHoldingIcon(item)}
-                                alt={item.alias ?? item.name}
-                                class="holding-icon"
-                                class:eve-avatar={eve}
+                            <AssetIcon
+                                name={item.name}
+                                alias={item.alias}
+                                category={item.category}
+                                size={44}
                             />
                             <span class="asset-name">{item.alias}</span>
                         </div>
@@ -369,28 +337,6 @@
         align-items: center;
         gap: 0.75rem;
         min-width: 0;
-    }
-
-    .holding-icon {
-        width: 44px;
-        height: 44px;
-        min-width: 44px;
-        max-width: 44px;
-        min-height: 44px;
-        max-height: 44px;
-        border-radius: 50%;
-        border: 2px solid rgba(212, 175, 55, 0.65);
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
-        object-fit: cover;
-        flex-shrink: 0;
-        display: block;
-    }
-
-    .holding-icon.eve-avatar {
-        object-fit: contain;
-        background: rgba(12, 16, 24, 0.95);
-        padding: 4px;
-        box-sizing: border-box;
     }
 
     .asset-name,

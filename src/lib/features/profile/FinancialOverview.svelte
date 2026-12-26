@@ -4,6 +4,7 @@
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import type { ChestContributor } from "$lib/types/market";
+    import DailyStreak from "$lib/components/market/DailyStreak.svelte";
 
     let {
         netWorth = $bindable(),
@@ -12,7 +13,6 @@
         pendingPayout = $bindable(),
         engagement = { current_streak: 0, last_action_date: null },
         hasTradedToday = false,
-        hasUnclaimedTradeSinceClaim = false,
         chestContributors = [],
         ownedCategories = []
     }: {
@@ -22,7 +22,6 @@
         pendingPayout: number;
         engagement?: { current_streak: number; last_action_date: string | null };
         hasTradedToday?: boolean;
-        hasUnclaimedTradeSinceClaim?: boolean;
         chestContributors?: ChestContributor[];
         ownedCategories?: string[];
     } = $props();
@@ -33,12 +32,17 @@
     let isProcessing = $state(false);
     let claimMessage = $state("");
     let elapsedSinceSyncMs = $state(0);
-    let claimedAtMs = $state<number | null>(null);
 
     let tickerStartPayout = $state(0);
     let tickerStartTime = $state(Date.now());
 
+    // Optimistic post-claim contributor snapshot until SvelteKit's update() returns fresh server rows
+    let optimisticContributors = $state<ChestContributor[] | null>(null);
+    let activeContributors = $derived(optimisticContributors ?? chestContributors);
+
+    // Re-anchor ticker whenever fresh server data arrives
     $effect(() => {
+        void chestContributors;
         tickerStartPayout = pendingPayout;
         tickerStartTime = Date.now();
         elapsedSinceSyncMs = 0;
@@ -55,12 +59,56 @@
         return () => clearInterval(ticker);
     });
 
-    // Reconcile Pending Ledger with live contributor sum for small (< 0.05) residual gaps
+    // Mirrors claim_yield() SQL rules so the UI resets immediately with zero drift before load() finishes
+    function buildPostClaimContributors(
+        current: ChestContributor[],
+        newPending: number
+    ): ChestContributor[] {
+        const activeHoldings = current.filter((item) => item.id.startsWith("holding-"));
+
+        if (newPending <= 0.000001) {
+            return activeHoldings.map((item) => ({
+                ...item,
+                chestAmount: 0
+            }));
+        }
+
+        if (activeHoldings.length > 0) {
+            const positiveHoldings = activeHoldings.filter(
+                (item) => Number(item.chestAmount ?? 0) > 0
+            );
+            const posSum = positiveHoldings.reduce(
+                (sum, item) => sum + Number(item.chestAmount ?? 0),
+                0
+            );
+
+            if (posSum > 0) {
+                return activeHoldings.map((item) => {
+                    const oldVal = Number(item.chestAmount ?? 0);
+                    return {
+                        ...item,
+                        chestAmount: oldVal > 0 ? newPending * (oldVal / posSum) : 0
+                    };
+                });
+            }
+
+            return activeHoldings.map((item, idx) => ({
+                ...item,
+                chestAmount: idx === 0 ? newPending : 0
+            }));
+        }
+
+        // User has no active holdings, only sub-1 DBL residual dust
+        const first = current[0];
+        return first ? [{ ...first, chestAmount: newPending }] : [];
+    }
+
+    // Single source of truth: Pending Ledger always equals the exact live sum of active contributors
     let liveTotalFromContributors = $derived.by(() => {
-        if (chestContributors.length === 0) return null;
+        if (activeContributors.length === 0) return null;
 
         let sum = 0;
-        for (const item of chestContributors) {
+        for (const item of activeContributors) {
             const liveDelta =
                 item.sourceType === "daily_yield" && item.dailyRate
                     ? (item.dailyRate / 86400000) * elapsedSinceSyncMs
@@ -71,52 +119,23 @@
     });
 
     let displayedPendingPayout = $derived(
-        liveTotalFromContributors !== null &&
-            Math.abs(liveTotalFromContributors - visualPendingPayout) < 0.05
-            ? liveTotalFromContributors
-            : visualPendingPayout
+        liveTotalFromContributors !== null ? liveTotalFromContributors : visualPendingPayout
     );
 
-    let contributorCount = $derived.by(() => {
-        if (claimedAtMs !== null && Math.abs(displayedPendingPayout) < 0.01) {
-            return 0;
-        }
-        return chestContributors.filter((item) => {
-            if (item.id === "settled-positions" && (claimedAtMs !== null || !hasUnclaimedTradeSinceClaim)) {
-                return false;
-            }
-            return Math.abs(Number(item.chestAmount ?? 0)) > 0.0001 || (item.dailyRate ?? 0) !== 0;
-        }).length;
-    });
+    let contributorCount = $derived(
+        activeContributors.filter(
+            (item) => Math.abs(Number(item.chestAmount ?? 0)) > 0.0001 || (item.dailyRate ?? 0) !== 0
+        ).length
+    );
 
     // --- Formatted Coin Readouts ---
-    let formattedNetWorth = $derived(netWorth.toLocaleString("en-US"));
-    let formattedBalance = $derived(balance.toLocaleString("en-US"));
-    let formattedPending = $derived(
-        `${displayedPendingPayout > 0 ? "+" : ""}${displayedPendingPayout.toFixed(3)}`
-    );
-
-    // --- Trading Streak State ---
-    let isClaimingStreak = $state(false);
-    let streakMessage = $state("");
-
-    let streakStatus = $derived.by(() => {
-        if (!engagement.last_action_date) return "BROKEN";
-
-        const today = new Date();
-        const yesterday = new Date(today);
-        yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-
-        const todayStr = today.toISOString().split("T")[0];
-        const yesterdayStr = yesterday.toISOString().split("T")[0];
-        const lastActionStr = new Date(engagement.last_action_date).toISOString().split("T")[0];
-
-        if (lastActionStr === todayStr) return "CLAIMED";
-        if (lastActionStr === yesterdayStr) return "READY";
-        return "BROKEN";
+    let formattedNetWorth = $derived(Math.round(netWorth).toLocaleString("en-US"));
+    let formattedBalance = $derived(Math.round(balance).toLocaleString("en-US"));
+    let formattedPending = $derived.by(() => {
+        const normalized = Math.abs(displayedPendingPayout) < 0.0005 ? 0 : displayedPendingPayout;
+        const sign = normalized > 0 ? "+" : "";
+        return `${sign}${normalized.toFixed(3)}`;
     });
-
-    let displayStreak = $derived(streakStatus === "BROKEN" ? 0 : engagement.current_streak);
 </script>
 
 <div class="financial-overview">
@@ -178,19 +197,24 @@
                             const newPending =
                                 data?.newPending !== undefined
                                     ? Number(data.newPending)
-                                    : Math.max(0, visualPendingPayout - claimed);
+                                    : Math.max(0, displayedPendingPayout - claimed);
 
+                            optimisticContributors = buildPostClaimContributors(
+                                chestContributors,
+                                newPending
+                            );
                             tickerStartPayout = newPending;
                             tickerStartTime = Date.now();
                             elapsedSinceSyncMs = 0;
                             visualPendingPayout = newPending;
-                            claimedAtMs = Date.now();
 
                             if (data?.newBalance !== undefined) {
+                                const prevBalance = balance;
                                 balance = Number(data.newBalance);
+                                netWorth = netWorth + (balance - prevBalance);
                             }
 
-                            claimMessage = `✅ Transferred ${claimed} DBL to Liquid Balance!`;
+                            claimMessage = `✅ Transferred ${claimed.toLocaleString("en-US")} DBL to Liquid Balance!`;
                         } else if (result.type === "failure") {
                             const data = result.data as { error?: string } | undefined;
                             claimMessage = `❌ Claim Failed: ${data?.error || "Unknown Error"}`;
@@ -199,6 +223,7 @@
                         }
 
                         await update({ reset: false });
+                        optimisticContributors = null;
                     };
                 }}
             >
@@ -232,112 +257,21 @@
     </Parchment>
 
     <!-- Card 4: Daily Streak -->
-    <Parchment padding="md" variant={1} class="ledger-card">
-        <div class="card-inner">
-            <h3 class="card-heading">🔥 Trading Streak</h3>
+    <DailyStreak
+        {engagement}
+        {hasTradedToday}
+        bind:balance
+        bind:netWorth
+    />
 
-            <div class="coin-center">
-                <Doubloon
-                    value={displayStreak}
-                    label={displayStreak === 1 ? "Day" : "Days"}
-                    size="md"
-                    surface="parchment"
-                />
-            </div>
-
-            <p class="subtext streak-msg">
-                {#if streakStatus === "CLAIMED"}
-                    You've secured your streak for today!
-                {:else if streakStatus === "READY"}
-                    {#if hasTradedToday}
-                        Your streak is alive. Claim your bonus!
-                    {:else}
-                        Execute 1 trade today to continue your streak.
-                    {/if}
-                {:else}
-                    {#if hasTradedToday}
-                        Start a brand new streak today!
-                    {:else}
-                        Execute 1 trade today to start a new streak.
-                    {/if}
-                {/if}
-            </p>
-
-            <form
-                method="POST"
-                action="?/claimStreak"
-                class="card-form"
-                use:enhance={() => {
-                    isClaimingStreak = true;
-                    streakMessage = "⏳ Claiming bonus...";
-
-                    return async ({ result, update }) => {
-                        isClaimingStreak = false;
-
-                        if (result.type === "success") {
-                            const data = result.data as {
-                                bonusAmount?: number;
-                                newBalance?: number;
-                                newStreak?: number;
-                            } | undefined;
-
-                            if (data?.newBalance !== undefined) {
-                                balance = Number(data.newBalance);
-                            }
-
-                            if (data?.newStreak !== undefined) {
-                                engagement.current_streak = Number(data.newStreak);
-                                engagement.last_action_date = new Date().toISOString();
-                            }
-
-                            streakMessage = `✅ Claimed ${data?.bonusAmount} DBL Bonus!`;
-                        } else if (result.type === "failure") {
-                            const data = result.data as { error?: string } | undefined;
-                            streakMessage = `❌ Failed: ${data?.error || "Unknown Error"}`;
-                        }
-
-                        await update({ reset: false });
-                    };
-                }}
-            >
-                <button
-                    class="redeem-btn"
-                    class:btn-locked={!hasTradedToday || streakStatus === "CLAIMED"}
-                    disabled={!hasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
-                >
-                    {#if isClaimingStreak}
-                        Settling...
-                    {:else if streakStatus === "CLAIMED"}
-                        Secured Today
-                    {:else if !hasTradedToday}
-                        Trade to Unlock
-                    {:else}
-                        Claim Bonus
-                    {/if}
-                </button>
-            </form>
-
-            {#if streakMessage}
-                <p
-                    class="claim-feedback"
-                    class:error={streakMessage.includes("❌")}
-                    class:processing={isClaimingStreak}
-                >
-                    {streakMessage}
-                </p>
-            {/if}
-        </div>
-    </Parchment>
-
-    <!-- Card 5: Chest Contribution Breakdown (same column width as the other cards) -->
+    <!-- Card 5: Chest Contribution Breakdown -->
     {#if contributorCount > 0}
         <ChestContribution
-            contributors={chestContributors}
+            contributors={activeContributors}
             totalPending={displayedPendingPayout}
             elapsedMs={elapsedSinceSyncMs}
-            isClaimedZero={claimedAtMs !== null}
-            {hasUnclaimedTradeSinceClaim}
-            ownedCategories={ownedCategories}
+            {ownedCategories}
+            maxHeight="260px"
             compact
         />
     {/if}
@@ -345,12 +279,12 @@
 
 <style>
     .financial-overview {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-    gap: 1.5rem;
-    margin-bottom: 2.5rem;
-    align-items: stretch;
-}
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+        gap: 1.5rem;
+        margin-bottom: 2.5rem;
+        align-items: stretch;
+    }
 
     :global(.ledger-card) {
         display: flex;
@@ -400,10 +334,6 @@
         color: #543218;
     }
 
-    .streak-msg {
-        min-height: 2.4em;
-    }
-
     .card-form {
         margin-top: auto;
         padding-top: 0.65rem;
@@ -444,12 +374,6 @@
         border-color: rgba(74, 42, 16, 0.35);
         box-shadow: none;
         cursor: not-allowed;
-    }
-
-    .redeem-btn.btn-locked:disabled {
-        background: rgba(74, 42, 16, 0.12);
-        color: #6b4c30;
-        border: 1.5px dashed rgba(74, 42, 16, 0.4);
     }
 
     .redeem-btn.btn-negative:disabled {
