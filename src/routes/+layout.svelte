@@ -6,14 +6,23 @@
     import '@fontsource/pirata-one';
     import '@fontsource/im-fell-english/400.css';
     import '@fontsource/im-fell-english/400-italic.css';
+    import '@fontsource/cinzel/700.css';
 
-    import '@fontsource/im-fell-english/400.css';
-import '@fontsource/im-fell-english/400-italic.css';
-import '@fontsource/cinzel/700.css';
-    
+    const coinFilterPresets = [
+    { id: 1, dimpleFreq: '0.045 0.058', dimpleSeed: 14, grainFreq: '0.16 0.18', grainSeed: 29, rimSpec: 0.92, fieldSpec: 0.44, shadeOpacity: 0.58, edgeFreq: '0.05',  edgeSeed: 19,  rimScale: 2.4, fieldScale: 1.9 },
+    { id: 2, dimpleFreq: '0.048 0.054', dimpleSeed: 31, grainFreq: '0.15 0.19', grainSeed: 47, rimSpec: 0.92, fieldSpec: 0.46, shadeOpacity: 0.58, edgeFreq: '0.052', edgeSeed: 53,  rimScale: 2.6, fieldScale: 2.0 },
+    { id: 3, dimpleFreq: '0.043 0.060', dimpleSeed: 61, grainFreq: '0.17 0.16', grainSeed: 73, rimSpec: 0.90, fieldSpec: 0.42, shadeOpacity: 0.60, edgeFreq: '0.048', edgeSeed: 83,  rimScale: 2.3, fieldScale: 1.8 },
+    { id: 4, dimpleFreq: '0.050 0.056', dimpleSeed: 97, grainFreq: '0.18 0.17', grainSeed: 109, rimSpec: 0.92, fieldSpec: 0.44, shadeOpacity: 0.58, edgeFreq: '0.053', edgeSeed: 127, rimScale: 2.5, fieldScale: 2.0 }
+];
+
     let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
     let { supabase, session, wallet, dailyIncome } = $derived(data);
+
+    let roundedDailyIncome = $derived.by(() => {
+        const rounded = Math.round(Number(dailyIncome ?? 0));
+        return rounded === 0 ? 0 : rounded;
+    });
 
     onMount(() => {
         const {
@@ -27,7 +36,8 @@ import '@fontsource/cinzel/700.css';
         return () => subscription.unsubscribe();
     });
 </script>
-<!-- Hidden SVG filters for torn deckled parchment edges -->
+
+<!-- Hidden SVG filters: 3 parchment presets + 4 coin rim/field presets -->
 <svg width="0" height="0" style="position: absolute; pointer-events: none;" aria-hidden="true">
     <defs>
         {#each [
@@ -50,6 +60,64 @@ import '@fontsource/cinzel/700.css';
                     xChannelSelector="R"
                     yChannelSelector="G"
                 />
+            </filter>
+        {/each}
+
+        {#each coinFilterPresets as c}
+            <filter id="coin-rim-{c.id}" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency={c.grainFreq} numOctaves="4" seed={c.grainSeed} result="grainRaw" />
+                <feColorMatrix in="grainRaw" type="matrix" values="0.44 0 0 0 0.68  0.46 0 0 0 0.60  0.50 0 0 0 0.46  0 0 0 0 1" result="patina" />
+                <feBlend in="SourceGraphic" in2="patina" mode="multiply" result="patinated" />
+                <feGaussianBlur in="SourceAlpha" stdDeviation="1.9" result="rimAlpha" />
+                <feSpecularLighting in="rimAlpha" surfaceScale="3.2" specularConstant={c.rimSpec} specularExponent="28" lighting-color="#fff4cb" result="rimSpec">
+                    <feDistantLight azimuth="315" elevation="42" />
+                </feSpecularLighting>
+                <feComposite in="patinated" in2="rimSpec" operator="arithmetic" k1="0" k2="1" k3="0.62" k4="0" result="specLit" />
+                <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1 1" result="invAlpha" />
+                <feGaussianBlur in="invAlpha" stdDeviation="1.4" result="invBlur" />
+                <feOffset in="invBlur" dx="1.5" dy="-1.5" result="shadeOff" />
+                <feFlood flood-color="#2a1302" flood-opacity={c.shadeOpacity} result="shadeColor" />
+                <feComposite in="shadeColor" in2="shadeOff" operator="in" result="outerShade" />
+                <feMerge result="merged">
+                    <feMergeNode in="specLit" />
+                    <feMergeNode in="outerShade" />
+                </feMerge>
+                <feComposite in="merged" in2="SourceAlpha" operator="in" result="clipped" />
+                <feTurbulence type="fractalNoise" baseFrequency={c.edgeFreq} numOctaves="2" seed={c.edgeSeed} result="edgeWarp" />
+                <feDisplacementMap in="clipped" in2="edgeWarp" scale={c.rimScale} xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+
+            <filter id="coin-field-{c.id}" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency={c.dimpleFreq} numOctaves="3" seed={c.dimpleSeed} result="dimplesRaw" />
+                <feGaussianBlur in="dimplesRaw" stdDeviation="0.55" result="dimples" />
+                <feTurbulence type="fractalNoise" baseFrequency={c.grainFreq} numOctaves="4" seed={c.grainSeed} result="grainRaw" />
+                <feColorMatrix in="grainRaw" type="matrix" values="0.46 0 0 0 0.67  0.48 0 0 0 0.59  0.52 0 0 0 0.45  0 0 0 0 1" result="patina" />
+                <feBlend in="SourceGraphic" in2="patina" mode="multiply" result="patinated" />
+                <feSpecularLighting in="dimples" surfaceScale="1.6" specularConstant={c.fieldSpec} specularExponent="15" lighting-color="#fff0c4" result="spec">
+                    <feDistantLight azimuth="315" elevation="50" />
+                </feSpecularLighting>
+                <feComposite in="patinated" in2="spec" operator="arithmetic" k1="0" k2="1" k3="0.45" k4="0" result="litField" />
+                <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1 1" result="invAlpha" />
+                <feGaussianBlur in="invAlpha" stdDeviation="1.2" result="aoBlur" />
+                <feFlood flood-color="#261102" flood-opacity="0.72" result="aoColor" />
+                <feComposite in="aoColor" in2="aoBlur" operator="in" result="aoCrevice" />
+                <feGaussianBlur in="invAlpha" stdDeviation="2.6" result="castBlur" />
+                <feOffset in="castBlur" dx="-2.4" dy="2.4" result="castOff" />
+                <feFlood flood-color="#241002" flood-opacity="0.62" result="castColor" />
+                <feComposite in="castColor" in2="castOff" operator="in" result="castShadow" />
+                <feGaussianBlur in="invAlpha" stdDeviation="1.4" result="bounceBlur" />
+                <feOffset in="bounceBlur" dx="1.8" dy="-1.8" result="bounceOff" />
+                <feFlood flood-color="#ffefc0" flood-opacity="0.52" result="bounceColor" />
+                <feComposite in="bounceColor" in2="bounceOff" operator="in" result="bounceLight" />
+                <feMerge result="merged">
+                    <feMergeNode in="litField" />
+                    <feMergeNode in="aoCrevice" />
+                    <feMergeNode in="bounceLight" />
+                    <feMergeNode in="castShadow" />
+                </feMerge>
+                <feComposite in="merged" in2="SourceAlpha" operator="in" result="clipped" />
+                <feTurbulence type="fractalNoise" baseFrequency={c.edgeFreq} numOctaves="2" seed={c.edgeSeed} result="edgeWarp" />
+                <feDisplacementMap in="clipped" in2="edgeWarp" scale={c.fieldScale} xChannelSelector="R" yChannelSelector="G" />
             </filter>
         {/each}
     </defs>
@@ -85,23 +153,24 @@ import '@fontsource/cinzel/700.css';
         {#if session && wallet}
             <div class="stats-grid">
                 <div class="stat-card desktop-only">
-                    <span class="stat-label">Liquid Balance</span>
+                    <span class="stat-label">Liquid Stack</span>
                     <span class="stat-value text-gold">
                         {wallet.balance.toLocaleString()} <span class="currency-ticker">doubs</span>
                     </span>
                 </div>
 
                 <div class="stat-card desktop-only">
-                    <span class="stat-label">Daily Yield</span>
-                    <span 
-                        class="stat-value"
-                        class:text-green={dailyIncome > 0}
-                        class:text-red={dailyIncome < 0}
-                        class:text-neutral={dailyIncome === 0}
-                    >
-                        {dailyIncome > 0 ? "+" : ""}{dailyIncome.toLocaleString()} <span class="currency-ticker">doubs/day</span>
-                    </span>
-                </div>
+    <span class="stat-label">Daily Yield</span>
+    <span
+        class="stat-value"
+        class:text-green={roundedDailyIncome > 0}
+        class:text-red={roundedDailyIncome < 0}
+        class:text-neutral={roundedDailyIncome === 0}
+    >
+        {roundedDailyIncome > 0 ? "+" : ""}{roundedDailyIncome.toLocaleString("en-US")}
+        <span class="currency-ticker">doubs/day</span>
+    </span>
+</div>
             </div>
 
             <div class="profile-section">

@@ -34,7 +34,7 @@
     let formattedPayout = $derived.by(() => {
         if (displayValue === null) return 'Pending';
         const sign = displayValue > 0 ? '+' : '';
-        const suffix = isPirate ? 'DBL Stolen / Share' : 'DBL Payout';
+        const suffix = isPirate ? 'doubs stolen / share' : 'doubs payout';
         return `${sign}${displayValue.toLocaleString('en-US')} ${suffix}`;
     });
 
@@ -54,7 +54,7 @@
             </p>
 
             {#if bleed > 0}
-                <span class="bleed-badge">🏴‍☠️ -{bleed.toFixed(2)} DBL/day</span>
+                <span class="bleed-badge">🏴‍☠️ -{bleed.toFixed(2)} doubs/day</span>
             {/if}
         </div>
     </div>

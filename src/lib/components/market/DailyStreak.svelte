@@ -26,19 +26,37 @@
     let optimisticStreak = $state<number | null>(null);
     let optimisticLastActionDate = $state<string | null>(null);
 
+    // Live clock for UTC midnight countdown & automatic day-rollover
+    let nowMs = $state(Date.now());
+    let syncedUtcDay = $state(new Date().toISOString().split("T")[0]);
+
     $effect(() => {
         void engagement;
+        void hasTradedToday;
         optimisticStreak = null;
         optimisticLastActionDate = null;
+        syncedUtcDay = new Date().toISOString().split("T")[0];
+    });
+
+    $effect(() => {
+        const timer = setInterval(() => {
+            nowMs = Date.now();
+        }, 1000);
+        return () => clearInterval(timer);
     });
 
     let activeStreak = $derived(optimisticStreak ?? engagement.current_streak);
     let activeLastActionDate = $derived(optimisticLastActionDate ?? engagement.last_action_date);
 
+    let currentUtcDay = $derived(new Date(nowMs).toISOString().split("T")[0]);
+
+    // If UTC midnight passes while the page is open, yesterday's trade no longer counts for today
+    let effectiveHasTradedToday = $derived(hasTradedToday && currentUtcDay === syncedUtcDay);
+
     let streakStatus = $derived.by(() => {
         if (!activeLastActionDate) return "BROKEN";
 
-        const today = new Date();
+        const today = new Date(nowMs);
         const yesterday = new Date(today);
         yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 
@@ -52,11 +70,30 @@
     });
 
     let displayStreak = $derived(streakStatus === "BROKEN" ? 0 : activeStreak);
+
+    let resetCountdown = $derived.by(() => {
+        const now = new Date(nowMs);
+        const nextUtcMidnightMs = Date.UTC(
+            now.getUTCFullYear(),
+            now.getUTCMonth(),
+            now.getUTCDate() + 1,
+            0,
+            0,
+            0
+        );
+        const diffSec = Math.max(0, Math.floor((nextUtcMidnightMs - nowMs) / 1000));
+        const hours = Math.floor(diffSec / 3600);
+        const minutes = Math.floor((diffSec % 3600) / 60);
+        const seconds = diffSec % 60;
+
+        const pad = (n: number) => String(n).padStart(2, "0");
+        return `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+    });
 </script>
 
 <Parchment padding="md" {variant} class="streak-card">
     <div class="card-inner">
-        <h3 class="card-heading">🔥 Trading Streak</h3>
+        <h3 class="card-heading">Streak</h3>
 
         <div class="coin-center">
             <Doubloon
@@ -71,19 +108,37 @@
             {#if streakStatus === "CLAIMED"}
                 You've secured your streak for today!
             {:else if streakStatus === "READY"}
-                {#if hasTradedToday}
+                {#if effectiveHasTradedToday}
                     Your streak is alive. Claim your bonus!
                 {:else}
                     Execute 1 trade today to continue your streak.
                 {/if}
             {:else}
-                {#if hasTradedToday}
+                {#if effectiveHasTradedToday}
                     Start a brand new streak today!
                 {:else}
                     Execute 1 trade today to start a new streak.
                 {/if}
             {/if}
         </p>
+
+        {#if streakStatus !== "CLAIMED"}
+            <p class="subtext streak-msg">
+                {#if streakStatus === "READY"}
+                    {#if effectiveHasTradedToday}
+                        Your streak is alive. Claim your bonus!
+                    {:else}
+                        Execute 1 trade today to continue your streak.
+                    {/if}
+                {:else}
+                    {#if effectiveHasTradedToday}
+                        Start a brand new streak today!
+                    {:else}
+                        Execute 1 trade today to start a new streak.
+                    {/if}
+                {/if}
+            </p>
+        {/if}
 
         <form
             method="POST"
@@ -116,7 +171,7 @@
                             optimisticLastActionDate = new Date().toISOString();
                         }
 
-                        streakMessage = `✅ Claimed ${data?.bonusAmount} DBL Bonus!`;
+                        streakMessage = `✅ Claimed ${data?.bonusAmount} doubs bonus!`;
                     } else if (result.type === "failure") {
                         const data = result.data as { error?: string } | undefined;
                         streakMessage = `❌ Failed: ${data?.error || "Unknown Error"}`;
@@ -130,14 +185,15 @@
         >
             <button
                 class="streak-btn"
-                class:btn-locked={!hasTradedToday || streakStatus === "CLAIMED"}
-                disabled={!hasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
+                class:btn-locked={!effectiveHasTradedToday || streakStatus === "CLAIMED"}
+                disabled={!effectiveHasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
             >
                 {#if isClaimingStreak}
                     Settling...
                 {:else if streakStatus === "CLAIMED"}
-                    Secured Today
-                {:else if !hasTradedToday}
+                    <span class="btn-main">Secured Today</span>
+                    <span class="btn-sub" aria-live="off">Next claim in {resetCountdown}</span>
+                {:else if !effectiveHasTradedToday}
                     Trade to Unlock
                 {:else}
                     Claim Bonus
@@ -206,6 +262,23 @@
         min-height: 2.4em;
     }
 
+    .countdown-readout {
+        margin: -0.25rem 0 0;
+        text-align: center;
+        font-family: 'IM Fell English', Georgia, serif;
+        font-size: 0.95rem;
+        color: #4a2a10;
+    }
+
+    .countdown-time {
+        font-family: 'Cinzel', Georgia, serif;
+        font-weight: 700;
+        font-size: 0.9rem;
+        letter-spacing: 0.04em;
+        font-variant-numeric: tabular-nums;
+        color: #2b180a;
+    }
+
     .card-form {
         margin-top: auto;
         padding-top: 0.65rem;
@@ -229,6 +302,35 @@
             0 3px 0 #143624,
             0 6px 12px rgba(36, 18, 5, 0.3);
         transition: transform 0.12s ease, filter 0.2s ease, opacity 0.2s ease;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+    }
+
+    .streak-btn {
+        /* keep your existing .streak-btn rules, and add: */
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+    }
+
+    .btn-main {
+        line-height: 1.15;
+    }
+
+    .btn-sub {
+        font-family: 'IM Fell English', Georgia, serif;
+        font-style: italic;
+        font-size: 0.85rem;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        text-transform: none;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.88;
     }
 
     .streak-btn:not(:disabled):hover {

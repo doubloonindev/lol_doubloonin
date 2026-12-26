@@ -1,28 +1,32 @@
 <script lang="ts">
     import { getAssetIconPath, isEveAsset } from "$lib/utils/assets";
 
-    let {
-        name,
-        alias,
-        category,
-        namespace,
-        size = 44,
-        alt,
-        class: className = ""
-    }: {
-        name?: string | null;
-        alias?: string | null;
-        category?: string | null;
-        namespace?: string | null;
-        size?: number;
-        alt?: string;
-        class?: string;
-    } = $props();
+let {
+    name,
+    alias,
+    displayName,
+    image,
+    category,
+    namespace,
+    size = 44,
+    alt,
+    class: className = ""
+}: {
+    name?: string | null;
+    alias?: string | null;
+    displayName?: string | null;
+    image?: string | null;
+    category?: string | null;
+    namespace?: string | null;
+    size?: number;
+    alt?: string;
+    class?: string;
+} = $props();
 
-    let lookup = $derived({ name, alias, category, namespace });
-    let src = $derived(getAssetIconPath(lookup));
-    let eve = $derived(isEveAsset(lookup));
-    let label = $derived(String(alt ?? alias ?? name ?? "Asset").trim());
+let lookup = $derived({ name, alias, displayName, image, category, namespace });
+let src = $derived(getAssetIconPath(lookup));
+let eve = $derived(isEveAsset(lookup));
+let label = $derived(String(alt ?? displayName ?? alias ?? name ?? "Asset").trim());
 
     let failedSrc = $state<string | null>(null);
     let hasError = $derived(failedSrc === src);

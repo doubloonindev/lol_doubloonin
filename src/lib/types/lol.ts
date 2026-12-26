@@ -1,4 +1,4 @@
-// src/lib/utils/lolAssets.ts
+// src/lib/types/lol.ts
 const CHAMPION_ICON_BASE = '/assets/images/lol/champion-icons';
 const CHAMPION_SPLASH_BASE = '/assets/images/lol/champion-splash-art';
 
@@ -8,7 +8,13 @@ const CHAMPION_FILE_OVERRIDES: Record<string, string> = {
     fiddlesticks: 'Fiddlesticks',
     monkeyking: 'Wukong',
     nunuwillump: 'Nunu',
-    renataglasc: 'Renata'
+    renataglasc: 'Renata',
+    // Verify exact casing in static/assets/images/lol/champion-icons/ for these:
+    chogath: 'Chogath',
+    kaisa: 'Kaisa',
+    khazix: 'Khazix',
+    velkoz: 'Velkoz',
+    belveth: 'Belveth'
 };
 
 export function toChampionIconSlug(raw: string): string {
@@ -56,7 +62,7 @@ export function getChampionHref(champ: string | ChampionIconInput): string | nul
 }
 
 export function getChampionIconSrc(champ: ChampionIconInput): string {
-    if (champ.image?.startsWith('/assets/')) {
+    if (champ.image?.startsWith(CHAMPION_ICON_BASE)) {
         return champ.image;
     }
 
@@ -69,7 +75,7 @@ export function getChampionIconSrc(champ: ChampionIconInput): string {
 }
 
 export function getChampionSplashSrc(champ: ChampionIconInput): string {
-    if (champ.image?.startsWith('/assets/')) {
+    if (champ.image?.startsWith(CHAMPION_SPLASH_BASE)) {
         return champ.image;
     }
 

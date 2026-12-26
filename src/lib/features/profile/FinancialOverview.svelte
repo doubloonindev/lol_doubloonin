@@ -142,7 +142,7 @@
     <!-- Card 1: Total Net Worth -->
     <Parchment padding="md" variant={1} class="ledger-card">
         <div class="card-inner">
-            <h3 class="card-heading">Total Net Worth</h3>
+            <h3 class="card-heading">Total Stack</h3>
             <div class="coin-center">
                 <Doubloon value={formattedNetWorth} label="DBL" size="md" surface="parchment" />
             </div>
@@ -153,7 +153,7 @@
     <!-- Card 2: Liquid Balance -->
     <Parchment padding="md" variant={2} class="ledger-card">
         <div class="card-inner">
-            <h3 class="card-heading">Liquid Balance</h3>
+            <h3 class="card-heading">Liquid Stack</h3>
             <div class="coin-center">
                 <Doubloon value={formattedBalance} label="DBL" size="md" surface="parchment" />
             </div>
@@ -164,7 +164,7 @@
     <!-- Card 3: Pending Ledger -->
     <Parchment padding="md" variant={3} class="ledger-card">
         <div class="card-inner">
-            <h3 class="card-heading">Pending Ledger</h3>
+            <h3 class="card-heading">Payout Chest</h3>
 
             <div class="coin-center" class:negative-coin={displayedPendingPayout < 0}>
                 <Doubloon
@@ -181,7 +181,7 @@
                 class="card-form"
                 use:enhance={() => {
                     isProcessing = true;
-                    claimMessage = "⏳ Sweeping yield into liquid balance...";
+                    claimMessage = "⏳ adding to liquid stack...";
 
                     return async ({ result, update }) => {
                         isProcessing = false;
@@ -214,7 +214,7 @@
                                 netWorth = netWorth + (balance - prevBalance);
                             }
 
-                            claimMessage = `✅ Transferred ${claimed.toLocaleString("en-US")} DBL to Liquid Balance!`;
+                            claimMessage = `✅ stacked ${claimed.toLocaleString("en-US")} doubs to liquid stack!`;
                         } else if (result.type === "failure") {
                             const data = result.data as { error?: string } | undefined;
                             claimMessage = `❌ Claim Failed: ${data?.error || "Unknown Error"}`;

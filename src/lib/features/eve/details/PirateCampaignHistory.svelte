@@ -187,21 +187,21 @@
                                 <span class="callout-label">
                                     🏴‍☠️ Your Chest Payout {formatShareLabel(receipt.shares_held)}
                                 </span>
-                                <strong>+{formatDbln(receipt.total_dbln)} DBL</strong>
+                                <strong>+{formatDbln(receipt.total_dbln)} doubs</strong>
                             </div>
                         {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout pending">
                                 <span class="callout-label">
                                     ⏳ Est. Chest Win {formatShareLabel(heldShares)}
                                 </span>
-                                <strong>+{formatDbln(estimatedTotal)} DBL</strong>
+                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
                             </div>
                         {:else if outcomeType === 'NO_WINNER' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout rollover">
                                 <span class="callout-label">
                                     🔄 Carried to Next FOB {formatShareLabel(heldShares)}
                                 </span>
-                                <strong>+{formatDbln(estimatedTotal)} DBL</strong>
+                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
                             </div>
                         {/if}
 
@@ -210,13 +210,13 @@
                                 <span class="empire-name" style="color: {primaryVictim.color}">
                                     {primaryVictim.name}
                                 </span>
-                                <span class="empire-amount">-{formatDbln(primaryVictim.amount)} DBL</span>
+                                <span class="empire-amount">-{formatDbln(primaryVictim.amount)} doubs</span>
                             </div>
                             <div class="victim-row">
                                 <span class="empire-name" style="color: {secondaryVictim.color}">
                                     {secondaryVictim.name}
                                 </span>
-                                <span class="empire-amount">-{formatDbln(secondaryVictim.amount)} DBL</span>
+                                <span class="empire-amount">-{formatDbln(secondaryVictim.amount)} doubs</span>
                             </div>
                         </div>
                     {:else}
@@ -247,14 +247,14 @@
                                 <span class="callout-label">
                                     🛡️ Your Chest Refund {formatShareLabel(receipt.shares_held)}
                                 </span>
-                                <strong>+{formatDbln(receipt.total_dbln)} DBL</strong>
+                                <strong>+{formatDbln(receipt.total_dbln)} doubs</strong>
                             </div>
                         {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
                             <div class="chest-callout pending">
                                 <span class="callout-label">
                                     🛡️ Refund if Defended {formatShareLabel(heldShares)}
                                 </span>
-                                <strong>+{formatDbln(estimatedTotal)} DBL</strong>
+                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
                             </div>
                         {/if}
                     {/if}

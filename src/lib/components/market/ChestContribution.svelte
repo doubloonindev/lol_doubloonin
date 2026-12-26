@@ -8,7 +8,7 @@
         contributors = [],
         totalPending = 0,
         elapsedMs = 0,
-        title = "Chest Contribution Breakdown",
+        title = "Chest Breakdown",
         maxHeight = "340px",
         /** Kept optional for backwards compatibility with any other pages passing it */
         ownedCategories = [],
