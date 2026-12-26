@@ -1,9 +1,25 @@
+<!-- src/lib/features/lol/details/ChampionHeader.svelte -->
 <script lang="ts">
+    import ChampionAvatar from '$lib/components/lol/ChampionAvatar.svelte';
+
     let { champ }: { champ: any } = $props();
+
+    
 </script>
 
 <div class="header">
-    <img src={champ.icon} alt={champ.name} class="avatar" />
+    <ChampionAvatar
+        champion={{
+            displayName: champ.apiName || champ.name,
+            alias: champ.name,
+            id: champ.id,
+            image: champ.icon
+        }}
+        alt={champ.name}
+        size={120}
+        surface="header"
+        eager={true}
+    />
     <div>
         <h1>{champ.name}</h1>
         <p
@@ -22,14 +38,6 @@
         align-items: center;
         gap: 30px;
         margin-bottom: 50px;
-    }
-
-    .avatar {
-        width: 120px;
-        height: 120px;
-        border-radius: 50%;
-        border: 4px solid #d4af37;
-        box-shadow: 0 0 30px rgba(212, 175, 55, 0.3);
     }
 
     h1 {

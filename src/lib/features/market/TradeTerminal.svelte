@@ -1,5 +1,7 @@
 <script lang="ts">
     import { enhance } from "$app/forms";
+    import Doubloon from "$lib/components/pirate/Doubloon.svelte";
+    import Parchment from "$lib/components/pirate/Parchment.svelte";
     import type { GameId } from "$lib/types/market";
 
     let {
@@ -32,7 +34,7 @@
                 tradeMessage = `❌ Trade Failed: ${form.error}`;
             } else if (form.success) {
                 const actionStr = form.isBuy ? "Bought" : "Sold";
-                tradeMessage = `✅ ${actionStr} ${form.shares} shares for ${form.transactionValue} DBL!`;
+                tradeMessage = `✅ ${actionStr} ${form.shares} shares for ${form.transactionValue} doubs!`;
 
                 price = form.newPrice;
                 userBalance = form.newBalance;
@@ -48,208 +50,249 @@
 </script>
 
 <div class="trade-console">
-    <div class="terminal-header">
-        <h3>Trade Terminal</h3>
-        <div class="live-price">
-            Current Price: <strong>{price} DBL</strong>
-        </div>
-    </div>
-
-    {#if isLoggedIn}
-        <div class="portfolio-status">
-            <div class="status-item">
-                <span>Available Funds:</span>
-                <strong>{userBalance} DBL</strong>
+    <Parchment padding="md" variant={2}>
+        <div class="terminal-header">
+            <div class="title-block">
+                <h3 class="terminal-title">Trade Ledger</h3>
+                <p class="terminal-subtitle">Settle yer shares in Doubloons</p>
             </div>
-            <div class="status-item">
-                <span>Your Position:</span>
-                <strong>{sharesOwned} Shares</strong>
+
+            <Doubloon
+                value={price}
+                label="Current Price"
+                size="md"
+                surface="parchment"
+            />
+        </div>
+
+        <hr class="ink-divider" />
+
+        {#if isLoggedIn}
+            <div class="portfolio-status">
+                <Doubloon
+                    value={sharesOwned}
+                    label="Shares Held"
+                    size="sm"
+                    surface="parchment"
+                />
             </div>
-        </div>
-    {:else}
-        <div class="login-warning">
-            You must be logged in to trade on the market.
-        </div>
-    {/if}
+        {:else}
+            <div class="login-warning">
+                You must be signed aboard to trade on the exchange.
+            </div>
+        {/if}
 
-    <fieldset
-        disabled={!isLoggedIn || isProcessing}
-        style="border: none; padding: 0; margin: 0;"
-    >
-        <form
-            method="POST"
-            action="?/trade"
-            use:enhance={({ submitter }) => {
-                isProcessing = true;
-                clearTimeout(messageTimer);
-
-                const actionType = submitter?.getAttribute("value");
-                const actionText = actionType === "buy" ? "Buying" : "Selling";
-
-                tradeMessage = `⏳ ${actionText} ${tradeAmount} shares...`;
-
-                return async ({ update }) => {
-                    isProcessing = false;
-                    await update({ reset: false });
-                };
-            }}
+        <fieldset
+            disabled={!isLoggedIn || isProcessing}
+            class="trade-fieldset"
         >
-            <input type="hidden" name="asset_id" value={assetId} />
-            <input type="hidden" name="game" value={game} />
-            {#if game === "lol"}
-                <!-- Keeps existing LoL +page.server.ts action working until migrated to asset_id -->
-                <input type="hidden" name="champion_id" value={assetId} />
-            {/if}
+            <form
+                method="POST"
+                action="?/trade"
+                use:enhance={({ submitter }) => {
+                    isProcessing = true;
+                    clearTimeout(messageTimer);
 
-            <div class="controls">
-                <div class="input-group">
-                    <label for="shares">Shares to Trade:</label>
-                    <input
-                        id="shares"
-                        name="shares"
-                        type="number"
-                        min="1"
-                        bind:value={tradeAmount}
-                        disabled={!isLoggedIn || isProcessing}
-                    />
+                    const actionType = submitter?.getAttribute("value");
+                    const actionText = actionType === "buy" ? "Buying" : "Selling";
+
+                    tradeMessage = `⏳ ${actionText} ${tradeAmount} shares...`;
+
+                    return async ({ update }) => {
+                        isProcessing = false;
+                        await update({ reset: false });
+                    };
+                }}
+            >
+                <input type="hidden" name="asset_id" value={assetId} />
+                <input type="hidden" name="game" value={game} />
+                {#if game === "lol"}
+                    <!-- Keeps existing LoL +page.server.ts action working until migrated to asset_id -->
+                    <input type="hidden" name="champion_id" value={assetId} />
+                {/if}
+
+                <div class="controls">
+                    <div class="input-group">
+                        <label for="shares">Shares to Trade</label>
+                        <input
+                            id="shares"
+                            name="shares"
+                            type="number"
+                            min="1"
+                            bind:value={tradeAmount}
+                            disabled={!isLoggedIn || isProcessing}
+                        />
+                    </div>
+
+                    <div class="action-buttons">
+                        <button
+                            type="submit"
+                            name="action_type"
+                            value="buy"
+                            class="buy-btn"
+                        >
+                            {isProcessing && tradeMessage.includes("Buying")
+                                ? "Settling..."
+                                : "Buy"}
+                        </button>
+                        <button
+                            type="submit"
+                            name="action_type"
+                            value="sell"
+                            class="sell-btn"
+                        >
+                            {isProcessing && tradeMessage.includes("Selling")
+                                ? "Settling..."
+                                : "Sell"}
+                        </button>
+                    </div>
                 </div>
+            </form>
+        </fieldset>
 
-                <div class="action-buttons">
-                    <button
-                        type="submit"
-                        name="action_type"
-                        value="buy"
-                        class="buy-btn"
-                    >
-                        {isProcessing && tradeMessage.includes("Buying")
-                            ? "PROCESSING..."
-                            : "BUY"}
-                    </button>
-                    <button
-                        type="submit"
-                        name="action_type"
-                        value="sell"
-                        class="sell-btn"
-                    >
-                        {isProcessing && tradeMessage.includes("Selling")
-                            ? "PROCESSING..."
-                            : "SELL"}
-                    </button>
-                </div>
-            </div>
-        </form>
-    </fieldset>
-
-    {#if tradeMessage}
-        <p
-            class="trade-feedback"
-            class:error={tradeMessage.includes("❌")}
-            class:processing={isProcessing}
-        >
-            {tradeMessage}
-        </p>
-    {/if}
+        {#if tradeMessage}
+            <p
+                class="trade-feedback"
+                class:error={tradeMessage.includes("❌")}
+                class:processing={isProcessing}
+            >
+                {tradeMessage}
+            </p>
+        {/if}
+    </Parchment>
 </div>
 
 <style>
     .trade-console {
-        margin-top: 40px;
-        background: rgba(31, 41, 55, 0.6);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        padding: 30px;
-        border-radius: 16px;
+        margin-top: 2.5rem;
+        --font-display: 'Cinzel Decorative', 'Pirata One', Georgia, serif;
+        --font-numeral: 'Cinzel', 'Crimson Pro', 'IM Fell English', Georgia, serif;
     }
 
     .terminal-header {
         display: flex;
         justify-content: space-between;
-        align-items: flex-end;
-        border-bottom: 1px solid color-mix(in srgb, var(--accent, #d4af37) 25%, transparent);
-        padding-bottom: 15px;
-        margin-bottom: 20px;
+        align-items: center;
+        gap: 1.5rem;
     }
 
-    .terminal-header h3 {
+    .title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .terminal-title {
         margin: 0;
-        color: var(--accent, #d4af37);
-        text-transform: uppercase;
-        letter-spacing: 2px;
+        font-family: var(--font-display);
+        font-size: clamp(1.75rem, 3vw, 2.25rem);
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        line-height: 1.05;
+        color: #2b180a;
     }
-    .live-price {
-        font-size: 1.2rem;
-        color: #e5e7eb;
+
+    .terminal-subtitle {
+        margin: 0;
+        font-family: 'IM Fell English', Georgia, serif;
+        font-style: italic;
+        font-size: 1.05rem;
+        color: #543218;
     }
-    .live-price strong {
-        color: #10b981;
-        font-size: 1.4rem;
+
+    .ink-divider {
+        border: 0;
+        height: 2px;
+        margin: 1.25rem 0 1.4rem;
+        background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(74, 42, 16, 0.55) 15%,
+            rgba(74, 42, 16, 0.55) 85%,
+            transparent
+        );
     }
 
     .portfolio-status {
         display: flex;
-        justify-content: space-between;
-        background: rgba(17, 24, 39, 0.8);
-        padding: 15px 20px;
-        border-radius: 8px;
-        margin-bottom: 20px;
-        border: 1px solid rgba(255, 255, 255, 0.05);
+        justify-content: flex-start;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 1.25rem;
+        padding: 1rem 1.25rem;
+        margin-bottom: 1.5rem;
+        background: rgba(74, 42, 16, 0.09);
+        border: 1.5px dashed rgba(74, 42, 16, 0.45);
+        border-radius: 6px;
     }
 
-    .status-item {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-    }
-    .status-item span {
-        font-size: 0.85rem;
-        color: #9ca3af;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-    }
-    .status-item strong {
-        font-size: 1.2rem;
-        color: #f3f4f6;
+    .trade-console :global(.doubloon) {
+        font-family: var(--font-numeral);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
     }
 
     .login-warning {
-        background: rgba(239, 68, 68, 0.1);
-        border: 1px solid rgba(239, 68, 68, 0.3);
-        color: #f87171;
-        padding: 15px;
-        border-radius: 8px;
+        background: rgba(139, 29, 24, 0.12);
+        border: 1.5px solid rgba(139, 29, 24, 0.45);
+        color: #6d1713;
+        padding: 0.9rem 1.1rem;
+        border-radius: 6px;
         text-align: center;
-        margin-bottom: 20px;
+        margin-bottom: 1.4rem;
+        font-family: 'IM Fell English', Georgia, serif;
+        font-size: 1.05rem;
+    }
+
+    .trade-fieldset {
+        border: none;
+        padding: 0;
+        margin: 0;
     }
 
     .controls {
         display: flex;
-        gap: 20px;
+        gap: 1.25rem;
         align-items: flex-end;
-        margin-top: 20px;
     }
+
     .input-group {
         display: flex;
         flex-direction: column;
         flex: 1;
+        min-width: 140px;
     }
+
     .input-group label {
-        color: #9ca3af;
-        margin-bottom: 8px;
-        font-size: 0.9rem;
+        font-family: 'IM Fell English', Georgia, serif;
+        color: #3a2210;
+        margin-bottom: 0.45rem;
+        font-size: 1rem;
+        letter-spacing: 0.02em;
     }
+
     .input-group input {
-        padding: 12px 15px;
-        background: #111827;
-        border: 1px solid #374151;
-        border-radius: 8px;
-        color: white;
-        font-size: 1.2rem;
+        padding: 0.7rem 0.9rem;
+        background: rgba(248, 234, 206, 0.78);
+        border: 2px solid #5a3818;
+        border-radius: 6px;
+        color: #26160a;
+        font-family: var(--font-numeral);
+        font-weight: 700;
+        font-size: 1.4rem;
+        font-variant-numeric: tabular-nums;
+        box-shadow: inset 0 2px 5px rgba(48, 25, 8, 0.25);
         outline: none;
-        transition: border-color 0.2s;
+        transition: border-color 0.2s, box-shadow 0.2s;
     }
+
     .input-group input:focus {
-        border-color: var(--accent, #d4af37);
+        border-color: #2b180a;
+        box-shadow:
+            inset 0 2px 5px rgba(48, 25, 8, 0.25),
+            0 0 0 2px rgba(217, 155, 38, 0.45);
     }
+
     .input-group input:disabled {
         opacity: 0.5;
         cursor: not-allowed;
@@ -257,71 +300,96 @@
 
     .action-buttons {
         display: flex;
-        gap: 15px;
+        gap: 0.9rem;
         flex: 2;
     }
+
     button {
         flex: 1;
-        padding: 15px;
-        font-size: 1.1rem;
-        font-weight: bold;
-        border: none;
-        border-radius: 8px;
+        padding: 0.85rem 1rem;
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 1.2rem;
+        letter-spacing: 0.04em;
+        border: 2px solid #2b180a;
+        border-radius: 6px;
         cursor: pointer;
         transition:
-            transform 0.1s,
-            opacity 0.2s;
-        text-transform: uppercase;
-        letter-spacing: 1px;
+            transform 0.12s ease,
+            filter 0.2s ease,
+            opacity 0.2s ease;
     }
+
+    button:not(:disabled):hover {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+    }
+
+    button:not(:disabled):active {
+        transform: translateY(1px) scale(0.98);
+    }
+
     fieldset:disabled button {
         opacity: 0.5;
         cursor: not-allowed;
     }
-    button:not(:disabled):active {
-        transform: scale(0.98);
-    }
 
     .buy-btn {
-        background: #10b981;
-        color: #064e3b;
-        box-shadow: 0 4px 15px rgba(16, 185, 129, 0.2);
+        background: linear-gradient(180deg, #2d6f4e 0%, #1d4e35 100%);
+        color: #f6ead2;
+        box-shadow:
+            inset 0 1px 0 rgba(255, 240, 200, 0.25),
+            0 3px 0 #143624,
+            0 6px 12px rgba(36, 18, 5, 0.35);
     }
+
     .sell-btn {
-        background: #ef4444;
-        color: #450a0a;
-        box-shadow: 0 4px 15px rgba(239, 68, 68, 0.2);
+        background: linear-gradient(180deg, #9c2b24 0%, #731c17 100%);
+        color: #f6ead2;
+        box-shadow:
+            inset 0 1px 0 rgba(255, 220, 200, 0.22),
+            0 3px 0 #4a100c,
+            0 6px 12px rgba(36, 18, 5, 0.35);
     }
 
     .trade-feedback {
-        margin-top: 20px;
-        padding: 15px;
-        background: rgba(16, 185, 129, 0.1);
-        border: 1px solid rgba(16, 185, 129, 0.3);
-        border-radius: 8px;
-        color: #34d399;
+        margin: 1.25rem 0 0;
+        padding: 0.85rem 1rem;
+        border-radius: 6px;
         text-align: center;
-        transition: all 0.3s ease;
+        font-family: 'IM Fell English', Georgia, serif;
+        font-size: 1.05rem;
+        background: rgba(29, 78, 53, 0.14);
+        border: 1.5px solid rgba(29, 78, 53, 0.55);
+        color: #163d29;
+        transition: all 0.25s ease;
     }
+
     .trade-feedback.error {
-        background: rgba(239, 68, 68, 0.1);
-        border-color: rgba(239, 68, 68, 0.3);
-        color: #f87171;
+        background: rgba(139, 29, 24, 0.14);
+        border-color: rgba(139, 29, 24, 0.55);
+        color: #6d1713;
     }
+
     .trade-feedback.processing {
-        background: rgba(212, 175, 55, 0.1);
-        border-color: rgba(212, 175, 55, 0.3);
-        color: #d4af37;
+        background: rgba(168, 112, 20, 0.16);
+        border-color: rgba(130, 82, 12, 0.6);
+        color: #4a2a08;
         animation: pulse 1.5s infinite ease-in-out;
     }
 
     @keyframes pulse {
-        0% { opacity: 0.6; box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
-        50% { opacity: 1; box-shadow: 0 0 10px rgba(212, 175, 55, 0.2); }
-        100% { opacity: 0.6; box-shadow: 0 0 0 rgba(212, 175, 55, 0); }
+        0% { opacity: 0.65; }
+        50% { opacity: 1; }
+        100% { opacity: 0.65; }
     }
 
     @media (max-width: 600px) {
+        .terminal-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
         .controls {
             flex-direction: column;
             align-items: stretch;

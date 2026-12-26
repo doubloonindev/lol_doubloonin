@@ -46,7 +46,7 @@
 </script>
 
 {#snippet moverRow(mover: Mover, direction: 'up' | 'down')}
-    <a href="/lol/champion/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
+    <a href="/lol/{encodeURIComponent(mover.champion_alias)}" class="mover-row">
         <Doubloon size="sm" surface="parchment" class="mover-coin">
             <span
                 class="coin-val"

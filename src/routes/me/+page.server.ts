@@ -1,7 +1,7 @@
-// src/routes/me/+page.server.ts
 import { redirect, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import type { ChestContributor } from '$lib/types/market';
+import { EVE_FACTION_META } from '$lib/types/eve';
 
 interface ClaimYieldResult {
     claimed_amount: number;
@@ -14,15 +14,6 @@ interface ClaimStreakResult {
     new_streak: number;
     new_balance: number;
 }
-
-const EVE_FACTION_META: Record<number, { name: string; color: string; isPirate: boolean }> = {
-    500001: { name: 'Caldari State', color: '#38bdf8', isPirate: false },
-    500002: { name: 'Minmatar Republic', color: '#ef4444', isPirate: false },
-    500003: { name: 'Amarr Empire', color: '#d4af37', isPirate: false },
-    500004: { name: 'Gallente Federation', color: '#10b981', isPirate: false },
-    500010: { name: 'Guristas Pirates', color: '#a855f7', isPirate: true },
-    500011: { name: 'Angel Cartel', color: '#f97316', isPirate: true }
-};
 
 export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const {
@@ -46,7 +37,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 .eq('user_id', userId)
                 .single(),
 
-            supabase.from('user_holdings').select('*').eq('user_id', userId),
+            supabase
+                .from('user_holdings')
+                .select('*')
+                .eq('user_id', userId),
 
             supabase
                 .from('user_transactions')
@@ -87,7 +81,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const wallet = walletRes.data;
     const engagement = engagementRes.data || { current_streak: 0, last_action_date: null };
-    const holdings = holdingsRes.data;
+    const holdings = holdingsRes.data ?? [];
     const transactions = transactionsRes.data;
 
     let portfolio: any[] = [];
@@ -108,7 +102,7 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const nowSec = Date.now() / 1000;
 
-    if (holdings && holdings.length > 0) {
+    if (holdings.length > 0) {
         const assetIds = holdings.map((h) => h.asset_id);
 
         const { data: assets } = await supabase
@@ -162,8 +156,12 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
                 }
 
                 const dailyContribution = h.shares * payout;
-                const holdingEarned = h.shares * (liveOdometer - Number(h.entry_index || 0));
-                unindexedEarnedYield += holdingEarned;
+
+                // Separate live unindexed delta from stored accrued_pending_yield
+                // so totalPendingPayout doesn't double-count what is already in dbPending.
+                const liveDelta = h.shares * (liveOdometer - Number(h.entry_index || 0));
+                const holdingEarned = Number(h.accrued_pending_yield || 0) + liveDelta;
+                unindexedEarnedYield += liveDelta;
 
                 holdingContributorsRaw.push({
                     assetId: h.asset_id,
@@ -209,10 +207,23 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const dbPending = Number(wallet?.pending_payout || 0);
     const totalPendingPayout = dbPending + unindexedEarnedYield;
 
-    // 2. Build Chest Contribution Breakdown (unclaimed escrow payouts + ongoing positive & negative share dividends)
+    // 2. Build Chest Contribution Breakdown (active holdings + unclaimed escrow payouts for owned EVE factions)
     const lastClaimMs = latestClaimRes.data?.created_at
         ? new Date(latestClaimRes.data.created_at).getTime()
         : 0;
+
+    const lastTradeMs = (transactions ?? [])
+        .filter((tx) => tx.transaction_type === 'BUY' || tx.transaction_type === 'SELL')
+        .reduce((max, tx) => Math.max(max, new Date(tx.created_at).getTime()), 0);
+
+    const hasUnclaimedTradeSinceClaim = lastTradeMs > lastClaimMs;
+
+    const ownedCategories = Array.from(new Set(holdingContributorsRaw.map((h) => h.category)));
+    const ownedEveFactionIds = new Set(
+        holdingContributorsRaw
+            .filter((h) => h.category === 'eve_faction')
+            .map((h) => h.externalId)
+    );
 
     const chestContributors: ChestContributor[] = [];
     const unclaimedEscrowByFaction = new Map<string, number>();
@@ -223,7 +234,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     if (hasActiveActivity) {
         const unclaimedEscrowRows = (escrowPayoutsRes.data ?? []).filter(
-            (row) => new Date(row.created_at).getTime() > lastClaimMs && Number(row.total_dbln) > 0
+            (row) =>
+                new Date(row.created_at).getTime() > lastClaimMs &&
+                Number(row.total_dbln) > 0 &&
+                ownedEveFactionIds.has(String(row.faction_id))
         );
 
         for (const row of unclaimedEscrowRows) {
@@ -253,7 +267,6 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         }
 
         for (const h of holdingContributorsRaw) {
-            // Preserve signed net yield (positive or negative) after offsetting unclaimed escrow lump sums
             const escrowOffset =
                 h.category === 'eve_faction' ? (unclaimedEscrowByFaction.get(h.externalId) ?? 0) : 0;
             const netEarned = h.holdingEarned - escrowOffset;
@@ -272,17 +285,17 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             }
         }
 
-        // Include any residual pending_payout carried over from previously sold positions (positive or negative)
+        // Only show residual carry-over if a trade occurred after the last claim and remains unclaimed
         const accountedTotal = chestContributors.reduce((sum, item) => sum + item.chestAmount, 0);
         const residualPending = totalPendingPayout - accountedTotal;
-        if (Math.abs(residualPending) > 0.05) {
+        if (hasUnclaimedTradeSinceClaim && Math.abs(residualPending) > 0.05) {
             chestContributors.push({
                 id: 'settled-positions',
                 name: 'Settled Positions',
                 sourceType: 'daily_yield',
                 dailyRate: 0,
                 chestAmount: residualPending,
-                subtitle: 'Accrued prior to recent trades'
+                subtitle: 'Historical carry-over offset by active yield'
             });
         }
     }
@@ -300,7 +313,9 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
         },
         engagement,
         hasTradedToday,
-        chestContributors
+        hasUnclaimedTradeSinceClaim,
+        chestContributors,
+        ownedCategories
     };
 };
 

@@ -1,6 +1,7 @@
 // src/routes/lol/champion/[name]/+page.server.ts
 import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
+import { getChampionIconSrc, getChampionSplashSrc } from '$lib/utils/lolAssets';
 
 interface TradeAssetResult {
     success: boolean;
@@ -133,14 +134,6 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         .filter((row): row is { recorded_at: string; payout: number } => row.recorded_at !== null)
         .reverse();
 
-    const getRiotImageUrl = (name: string, type: 'splash' | 'icon' = 'icon') => {
-        const cleanName = (name || '').replace(/[^a-zA-Z0-9]/g, '');
-        if (type === 'splash') {
-            return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${cleanName}_0.jpg`;
-        }
-        return `https://ddragon.leagueoflegends.com/cdn/14.10.1/img/champion/${cleanName}.png`;
-    };
-
     const {
         data: { user }
     } = await supabase.auth.getUser();
@@ -214,8 +207,16 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             id: trueUuid,
             name: champAgg.champion_alias || champName,
             apiName: champName,
-            icon: getRiotImageUrl(champName, 'icon'),
-            splash: getRiotImageUrl(champName, 'splash'),
+            icon: getChampionIconSrc({
+                displayName: champName,
+                alias: champAgg.champion_alias,
+                id: champId
+            }),
+            splash: getChampionSplashSrc({
+                displayName: champName,
+                alias: champAgg.champion_alias,
+                id: champId
+            }),
             ladderScore: champAgg.sma_30d_ladder || 0,
             proScore: champAgg.sma_30d_pro || 0,
             payout: champAgg.payout || 0,
@@ -228,7 +229,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             topPlayers: rawTopPlayers.slice(0, 3),
             topTeams
         },
-
+    
         priceHistory: historyData,
         payoutHistory: payoutHistoryData,
 

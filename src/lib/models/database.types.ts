@@ -882,6 +882,7 @@ export type Database = {
       }
       user_holdings: {
         Row: {
+          accrued_pending_yield: number
           asset_id: string
           average_buy_price: number
           entry_index: number
@@ -891,6 +892,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accrued_pending_yield?: number
           asset_id: string
           average_buy_price?: number
           entry_index?: number
@@ -899,6 +901,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          accrued_pending_yield?: number
           asset_id?: string
           average_buy_price?: number
           entry_index?: number

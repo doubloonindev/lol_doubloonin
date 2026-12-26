@@ -25,25 +25,47 @@
     const RIM_HALF = 25;       // Half of the 50px oak rim thickness
     const INNER_OFFSET = 126;  // Distance of inner support ring inside main rim
 
-    // Simplified State
     let currentAngle = $state(0);
-    let isHovered = $state(false);
-    let isFocused = $state(false);
-    let isPaused = $derived(isHovered || isFocused);
+    let hoveredIndex = $state<number | null>(null);
+    let focusedIndex = $state<number | null>(null);
+    let isPaused = $derived(hoveredIndex !== null || focusedIndex !== null);
 
     let animationFrameId: number;
-    let speed = $derived(-360 / (total * 4 * 60));
+    let lastTime = 0;
+    // Degrees per second (matches -360 / (total * 4) at 60fps)
+    let degPerSecond = $derived(-360 / (total * 4));
 
-    function loop() {
-        if (!isPaused) {
-            currentAngle += speed;
+    function loop(now: number) {
+        if (lastTime !== 0 && !isPaused) {
+            const dt = Math.min((now - lastTime) / 1000, 0.1); // clamp after tab switches
+            currentAngle += degPerSecond * dt;
         }
+        lastTime = now;
         animationFrameId = requestAnimationFrame(loop);
     }
 
+    function clearInteractionState() {
+        hoveredIndex = null;
+        focusedIndex = null;
+    }
+
+    function handleVisibilityChange() {
+        if (document.hidden) {
+            clearInteractionState();
+        }
+        lastTime = 0;
+    }
+
     onMount(() => {
-        loop();
-        return () => cancelAnimationFrame(animationFrameId);
+        window.addEventListener('blur', clearInteractionState);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        animationFrameId = requestAnimationFrame(loop);
+
+        return () => {
+            cancelAnimationFrame(animationFrameId);
+            window.removeEventListener('blur', clearInteractionState);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
     });
 </script>
 
@@ -179,13 +201,17 @@
         {#each champions as champ, i}
             {@const angle = i * (360 / total)}
             <a
-                href="/lol/champion/{encodeURIComponent(champ.alias)}"
+                href="/lol/{encodeURIComponent(champ.alias)}"
                 class="wheel-item"
                 style="position: absolute; left: -32px; top: -32px; transform: rotate({angle}deg) translateX({radius}px); pointer-events: auto; text-decoration: none;"
-                onmouseenter={() => (isHovered = true)}
-                onmouseleave={() => (isHovered = false)}
-                onfocus={() => (isFocused = true)}
-                onblur={() => (isFocused = false)}
+                onpointerenter={() => (hoveredIndex = i)}
+                onpointerleave={() => {
+                    if (hoveredIndex === i) hoveredIndex = null;
+                }}
+                onfocus={() => (focusedIndex = i)}
+                onblur={() => {
+                    if (focusedIndex === i) focusedIndex = null;
+                }}
             >
                 <ChampionAvatar
                     champion={champ}

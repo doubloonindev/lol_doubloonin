@@ -14,33 +14,35 @@
         champion: ChampionIconInput;
         alt: string;
         size?: number;
-        surface?: 'parchment' | 'helm';
+        surface?: 'parchment' | 'helm' | 'header';
         eager?: boolean;
         fallbackSrc?: string;
         style?: string;
     } = $props();
 
     let primarySrc = $derived(getChampionIconSrc(champion));
-    let currentSrc = $state('');
-    let triedRemoteFallback = $state(false);
+    let failedSrcs = $state<string[]>([]);
 
+    // Reset failures only if the underlying champion changes
     $effect(() => {
-        currentSrc = primarySrc;
-        triedRemoteFallback = false;
+        primarySrc;
+        failedSrcs = [];
+    });
+
+    let currentSrc = $derived.by(() => {
+        if (!failedSrcs.includes(primarySrc)) return primarySrc;
+        if (
+            champion.image?.startsWith('http') &&
+            !failedSrcs.includes(champion.image)
+        ) {
+            return champion.image;
+        }
+        return fallbackSrc;
     });
 
     function handleError() {
-        if (
-            !triedRemoteFallback &&
-            champion.image?.startsWith('http') &&
-            currentSrc !== champion.image
-        ) {
-            triedRemoteFallback = true;
-            currentSrc = champion.image;
-            return;
-        }
-        if (currentSrc !== fallbackSrc) {
-            currentSrc = fallbackSrc;
+        if (currentSrc && !failedSrcs.includes(currentSrc)) {
+            failedSrcs = [...failedSrcs, currentSrc];
         }
     }
 </script>
@@ -81,4 +83,9 @@
             0 0 0 4px #6d4f19,
             0 4px 10px rgba(0, 0, 0, 0.75);
     }
+
+    .surface-header {
+    border: 4px solid #d4af37;
+    box-shadow: 0 0 30px rgba(212, 175, 55, 0.3);
+}
 </style>

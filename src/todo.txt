@@ -1,0 +1,8 @@
+In sync_user_yield(p_user_id):
+When updating user_holdings, add hd.delta_earned into accrued_pending_yield as well as updating entry_index and user_wallets.pending_payout.
+
+In claim_yield():
+After sweeping v_claimed_int out of user_wallets.pending_payout, proportionally (or FIFO/LIFO) deduct the claimed amount from user_holdings.accrued_pending_yield so per-asset coins return to 0 after a claim instead of staying stuck at -79.97.
+
+In src/routes/me/+page.server.ts:
+Compute each holding's chest amount as h.accrued_pending_yield + holdingEarned (after any escrow offset), and only emit Settled Positions if residualPending represents actual unattributed wallet balance from a fully-sold asset (for example, if you also store a settled_pending_yield column on user_wallets when a holding row is deleted on full sell).

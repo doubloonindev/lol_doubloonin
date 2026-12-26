@@ -29,7 +29,7 @@
 </script>
 
 <a 
-    href="/lol/champion/{encodeURIComponent(alias)}" 
+    href="/lol/{encodeURIComponent(alias)}" 
     class="champion-card" 
     class:active={isActive}
     style="--distance: {distance};"

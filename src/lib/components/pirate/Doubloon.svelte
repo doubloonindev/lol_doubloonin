@@ -129,7 +129,8 @@
         padding: 0 var(--coin-pad-x);
         display: inline-grid;
         place-items: center;
-        font-family: 'Pirata One', Georgia, serif;
+        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
+    font-weight: 700;
         background: none;
         border: none;
         text-decoration: none;

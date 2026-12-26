@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { getEveFactionSlug } from "$lib/types/eve";
+
     let { transactions = [] }: { transactions: any[] } = $props();
 
     // ✨ NEW: State to track which tab is currently selected
@@ -20,6 +22,25 @@
                " at " + 
                d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     };
+
+    function getTransactionHref(tx: any): string | null {
+    if (tx.transaction_type !== "BUY" && tx.transaction_type !== "SELL") {
+        return null;
+    }
+
+    const ns = String(tx.game_namespace ?? "").toLowerCase();
+    const name = String(tx.asset_name ?? "").trim();
+    if (!name) return null;
+
+    if (ns.includes("eve") || ns.includes("faction")) {
+        const slug = getEveFactionSlug(name);
+        return slug ? `/eve/${encodeURIComponent(slug)}` : "/eve";
+    }
+
+    // Default to LoL champion alias route
+    const alias = name.replace(/\s+/g, "");
+    return `/lol/${encodeURIComponent(alias)}`;
+}
 </script>
 
 <div class="transactions-section">
@@ -69,21 +90,24 @@
     {:else}
         <div class="transaction-list">
             {#each filteredTransactions as tx}
+            {@const href = getTransactionHref(tx)}
                 <div class="transaction-card">
                     <div class="tx-info">
-                        <span class="tx-title">
-                            {#if tx.transaction_type === 'BUY'}
-                                Bought {tx.shares}x {tx.asset_name}
-                            {:else if tx.transaction_type === 'SELL'}
-                                Sold {tx.shares}x {tx.asset_name}
-                            {:else if tx.transaction_type === 'PAYOUT_CLAIM'}
-                                Vault Claim
-                            {:else if tx.transaction_type === 'STREAK_BONUS'}
-                                {tx.asset_name}
-                            {:else}
-                                Unknown Transaction
-                            {/if}
-                        </span>
+                        {#if href}
+                <a {href} class="tx-title tx-link">
+                    {tx.transaction_type === 'BUY' ? 'Bought' : 'Sold'} {tx.shares}x {tx.asset_name}
+                </a>
+            {:else}
+                <span class="tx-title">
+                    {#if tx.transaction_type === 'PAYOUT_CLAIM'}
+                        Vault Claim
+                    {:else if tx.transaction_type === 'STREAK_BONUS'}
+                        {tx.asset_name}
+                    {:else}
+                        Unknown Transaction
+                    {/if}
+                </span>
+            {/if}
                         
                         <div class="tx-meta">
                             <span class="tx-date">{formatDate(tx.created_at)}</span>
@@ -262,4 +286,21 @@
             padding: 8px 4px;
         }
     }
+
+    .tx-link {
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.tx-link:hover {
+    color: #e5be63;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.tx-link:focus-visible {
+    outline: 2px solid #e5be63;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
 </style>

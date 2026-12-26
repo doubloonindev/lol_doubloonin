@@ -6,6 +6,10 @@
     import '@fontsource/pirata-one';
     import '@fontsource/im-fell-english/400.css';
     import '@fontsource/im-fell-english/400-italic.css';
+
+    import '@fontsource/im-fell-english/400.css';
+import '@fontsource/im-fell-english/400-italic.css';
+import '@fontsource/cinzel/700.css';
     
     let { data, children }: { data: LayoutData; children: Snippet } = $props();
 
