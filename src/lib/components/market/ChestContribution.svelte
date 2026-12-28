@@ -3,13 +3,14 @@
     import Doubloon from "../pirate/Doubloon.svelte";
     import Parchment from "../pirate/Parchment.svelte";
     import { getAssetHref as resolveAssetHref } from "$lib/utils/assets";
+    import { formatDoubloons } from "$lib/utils/format";
 
     let {
         contributors = [],
         totalPending = 0,
         elapsedMs = 0,
         title = "Chest Breakdown",
-        maxHeight = "340px",
+        maxHeight = "185px",
         /** Kept optional for backwards compatibility with any other pages passing it */
         ownedCategories = [],
         /** Single-column card layout for placing inside FinancialOverview's grid */
@@ -73,22 +74,20 @@
             .sort((a, b) => b.liveAmount - a.liveAmount);
     });
 
+    function getAssetHref(item: LiveContributor): string | null {
+        if (item.id.startsWith("escrow-")) {
+            return "/eve";
+        }
 
-function getAssetHref(item: LiveContributor): string | null {
-    if (item.id.startsWith("escrow-")) {
-        return "/eve";
+        if (item.id.startsWith("holding-") || item.id.startsWith("settled-")) {
+            return resolveAssetHref({
+                name: item.name,
+                category: item.category
+            });
+        }
+
+        return null;
     }
-
-    if (item.id.startsWith("holding-") || item.id.startsWith("settled-")) {
-        return resolveAssetHref({
-            name: item.name,
-            category: item.category
-        });
-    }
-
-    return null;
-}
-
 
     function formatDbl(val: number, decimals = 2): string {
         return val.toLocaleString("en-US", {
@@ -137,13 +136,13 @@ function getAssetHref(item: LiveContributor): string | null {
         </div>
 
         <div class="coin-block" class:negative-coin={item.isNegative}>
-            <Doubloon
-                value={formatSignedDbl(item.liveAmount)}
-                size="sm"
-                surface="parchment"
-                ariaLabel={`${item.name}: ${formatSignedDbl(item.liveAmount)} DBL`}
-            />
-        </div>
+    <Doubloon
+        value={formatDoubloons(item.liveAmount)}
+        size="sm"
+        surface="parchment"
+        ariaLabel={`${item.name}: ${formatDoubloons(item.liveAmount)} DBL`}
+    />
+</div>
     </div>
 
     <div class="card-bottom">
@@ -167,12 +166,7 @@ function getAssetHref(item: LiveContributor): string | null {
 {#if items.length > 0}
     <section class="chest-breakdown-wrap" class:compact aria-label={title}>
         <Parchment padding="md" variant={2} class="chest-parchment">
-            <div class="breakdown-header">
-                <h4 class="breakdown-title">{title}</h4>
-                <span class="breakdown-count">
-                    {items.length} {items.length === 1 ? "source" : "sources"}
-                </span>
-            </div>
+            <h4 class="breakdown-title">{title}</h4>
 
             <div class="breakdown-grid" style:max-height={maxHeight}>
                 {#each items as item (item.id)}
@@ -222,49 +216,30 @@ function getAssetHref(item: LiveContributor): string | null {
         min-height: 0;
     }
 
-    .breakdown-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 12px;
-        padding-bottom: 0.75rem;
-        margin-bottom: 0.95rem;
-        border-bottom: 2px solid rgba(74, 42, 16, 0.5);
-        flex-shrink: 0;
-    }
-
     .breakdown-title {
-        margin: 0;
-        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-        font-size: 1.05rem;
+        margin: 0 0 0.65rem;
+        font-family:  Georgia, serif;
+        font-size: 0.95rem;
         font-weight: 700;
-        text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: #2b180a;
-    }
-
-    .breakdown-count {
-        font-family: 'IM Fell English', Georgia, serif;
-        font-style: italic;
-        font-size: 0.98rem;
-        color: #4a2c14;
-        font-variant-numeric: tabular-nums;
+        color: #3a2210;
+        flex-shrink: 0;
     }
 
     .breakdown-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-        gap: 0.85rem;
+        gap: 0.55rem;
         overflow-y: auto;
         overscroll-behavior: contain;
         min-height: 0;
-        padding: 4px 8px 8px 2px;
+        padding: 2px 6px 4px 2px;
         scrollbar-width: thin;
         scrollbar-color: rgba(74, 42, 16, 0.55) rgba(74, 42, 16, 0.12);
     }
 
     .breakdown-grid::-webkit-scrollbar {
-        width: 7px;
+        width: 6px;
     }
 
     .breakdown-grid::-webkit-scrollbar-track {
@@ -295,22 +270,22 @@ function getAssetHref(item: LiveContributor): string | null {
 
     .chest-breakdown-wrap.compact .row-subtitle {
         white-space: normal;
-        line-height: 1.25;
+        line-height: 1.2;
     }
 
     /* Dark walnut/ironwood cards for high contrast on parchment */
     .contributor-card {
         background: rgba(29, 19, 12, 0.9);
         border: 1.5px solid rgba(212, 175, 55, 0.35);
-        border-radius: 8px;
-        padding: 0.85rem 1rem;
+        border-radius: 7px;
+        padding: 0.55rem 0.75rem;
         display: flex;
         flex-direction: column;
-        gap: 0.6rem;
+        gap: 0.4rem;
         min-width: 0;
         box-shadow:
             inset 0 1px 0 rgba(248, 234, 206, 0.08),
-            0 6px 14px rgba(24, 12, 4, 0.38);
+            0 4px 10px rgba(24, 12, 4, 0.34);
     }
 
     .contributor-card.escrow-card {
@@ -327,42 +302,41 @@ function getAssetHref(item: LiveContributor): string | null {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 0.75rem;
+        gap: 0.6rem;
     }
 
     .name-block {
         display: flex;
-        align-items: flex-start;
-        gap: 0.6rem;
+        align-items: center;
+        gap: 0.5rem;
         min-width: 0;
         flex: 1;
     }
 
     .source-icon {
-        font-size: 1.15rem;
-        line-height: 1.2;
+        font-size: 1rem;
+        line-height: 1;
         flex-shrink: 0;
-        margin-top: 0.1rem;
     }
 
     .name-stack {
         display: flex;
         flex-direction: column;
-        gap: 0.25rem;
+        gap: 0.15rem;
         min-width: 0;
     }
 
     .name-line {
         display: flex;
         align-items: center;
-        gap: 0.45rem;
+        gap: 0.4rem;
         flex-wrap: wrap;
     }
 
     .source-name {
         font-family: 'IM Fell English', Georgia, serif;
         font-weight: 700;
-        font-size: 1.08rem;
+        font-size: 0.98rem;
         color: #f8ead2;
         white-space: nowrap;
         overflow: hidden;
@@ -370,11 +344,11 @@ function getAssetHref(item: LiveContributor): string | null {
     }
 
     .source-pill {
-        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-        font-size: 0.64rem;
+        font-family: Georgia, serif;
+        font-size: 0.6rem;
         font-weight: 700;
-        letter-spacing: 0.07em;
-        padding: 0.14rem 0.48rem;
+        letter-spacing: 0.06em;
+        padding: 0.1rem 0.42rem;
         border-radius: 999px;
         flex-shrink: 0;
     }
@@ -394,7 +368,7 @@ function getAssetHref(item: LiveContributor): string | null {
     .row-subtitle {
         font-family: 'IM Fell English', Georgia, serif;
         font-style: italic;
-        font-size: 0.9rem;
+        font-size: 0.84rem;
         color: #d6be96;
         white-space: nowrap;
         overflow: hidden;
@@ -405,7 +379,6 @@ function getAssetHref(item: LiveContributor): string | null {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.2rem;
         flex-shrink: 0;
     }
 
@@ -414,8 +387,8 @@ function getAssetHref(item: LiveContributor): string | null {
     }
 
     .source-pct {
-        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-        font-size: 0.8rem;
+        font-family: Georgia, serif;
+        font-size: 0.74rem;
         font-weight: 700;
         color: #e5be63;
         font-variant-numeric: tabular-nums;
@@ -430,12 +403,12 @@ function getAssetHref(item: LiveContributor): string | null {
     .card-bottom {
         display: flex;
         align-items: center;
-        gap: 0.65rem;
+        gap: 0.55rem;
     }
 
     .pct-bar-track {
         flex: 1;
-        height: 6px;
+        height: 5px;
         background: rgba(248, 234, 206, 0.14);
         border-radius: 999px;
         overflow: hidden;
@@ -464,11 +437,11 @@ function getAssetHref(item: LiveContributor): string | null {
     }
 
     .card-link:hover {
-        transform: translateY(-2px);
+        transform: translateY(-1px);
         border-color: rgba(245, 208, 97, 0.72);
         box-shadow:
             inset 0 1px 0 rgba(248, 234, 206, 0.14),
-            0 10px 18px rgba(18, 9, 3, 0.5);
+            0 6px 14px rgba(18, 9, 3, 0.45);
     }
 
     .card-link:focus-visible {

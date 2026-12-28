@@ -45,7 +45,6 @@
 
     .stat-card h3 {
         color: #9ca3af;
-        text-transform: uppercase;
         font-size: 0.9rem;
         letter-spacing: 2px;
         margin-top: 0;

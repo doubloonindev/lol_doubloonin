@@ -1,4 +1,8 @@
 <script lang="ts">
+    import Parchment from '$lib/components/pirate/Parchment.svelte';
+    import Doubloon from '$lib/components/pirate/Doubloon.svelte';
+    import { formatDoubloons, formatDoubloonRate } from '$lib/utils/format';
+
     export interface PirateCampaign {
         campaign_id: number;
         pirate_faction_id: number;
@@ -50,6 +54,14 @@
     let isGuristas = $derived(factionId === 500010);
     let heldShares = $derived(Math.max(0, Number(sharesOwned ?? 0)));
 
+    let activeCampaign = $derived(
+        campaigns.find((c) => getOutcomeType(c.status) === 'ACTIVE') ?? null
+    );
+
+    let pastCampaigns = $derived(
+        campaigns.filter((c) => c.campaign_id !== activeCampaign?.campaign_id)
+    );
+
     function getOutcomeType(status: string): 'ACTIVE' | 'PIRATE_WIN' | 'EMPIRE_WIN' | 'NO_WINNER' | 'OTHER' {
         const normalized = status.toUpperCase();
         if (normalized === 'ACTIVE') return 'ACTIVE';
@@ -77,21 +89,21 @@
     function formatOutcome(status: string, pirateView: boolean) {
         const type = getOutcomeType(status);
         if (type === 'ACTIVE') {
-            return { label: 'ACTIVE', badgeClass: 'active' };
+            return { label: 'Active Insurgency', badgeClass: 'active' };
         }
         if (type === 'PIRATE_WIN') {
-            return { label: 'PIRATES WON', badgeClass: pirateView ? 'won' : 'lost' };
+            return { label: 'Pirates Won', badgeClass: pirateView ? 'won' : 'lost' };
         }
         if (type === 'EMPIRE_WIN') {
             return {
-                label: pirateView ? 'PIRATES LOST' : 'EMPIRE WON',
+                label: pirateView ? 'Pirates Lost' : 'Empire Won',
                 badgeClass: pirateView ? 'lost' : 'won'
             };
         }
         if (type === 'NO_WINNER') {
-            return { label: 'NO WINNER • ROLLED OVER', badgeClass: 'rollover' };
+            return { label: 'Rolled Over', badgeClass: 'rollover' };
         }
-        return { label: status.toUpperCase().replaceAll('_', ' '), badgeClass: 'ended' };
+        return { label: status.replaceAll('_', ' '), badgeClass: 'ended' };
     }
 
     function getEmpireSiphoned(campaign: PirateCampaign): number {
@@ -99,8 +111,35 @@
         return entry ? Number(campaign[entry.key] ?? 0) : 0;
     }
 
+    function getVictims(campaign: PirateCampaign) {
+        if (isGuristas) {
+            return [
+                { name: 'Caldari State', amount: Number(campaign.caldari_dbln ?? 0), ink: '#164e63', bar: '#0284c7' },
+                { name: 'Gallente Federation', amount: Number(campaign.gallente_dbln ?? 0), ink: '#14532d', bar: '#16a34a' }
+            ];
+        }
+        return [
+            { name: 'Amarr Empire', amount: Number(campaign.amarr_dbln ?? 0), ink: '#7c4a03', bar: '#b45309' },
+            { name: 'Minmatar Republic', amount: Number(campaign.minmatar_dbln ?? 0), ink: '#7f1d1d', bar: '#b91c1c' }
+        ];
+    }
+
+    function getElapsedDays(createdAt: string): number {
+        const diffMs = Math.max(0, Date.now() - new Date(createdAt).getTime());
+        return Math.max(0.25, diffMs / 86400000);
+    }
+
+    function formatDuration(createdAt: string, settledAt?: string | null): string {
+        const endMs = settledAt ? new Date(settledAt).getTime() : Date.now();
+        const diffHours = Math.max(1, Math.floor((endMs - new Date(createdAt).getTime()) / 3600000));
+        const days = Math.floor(diffHours / 24);
+        const hours = diffHours % 24;
+        if (days === 0) return `${hours}h`;
+        return `${days}d ${hours}h`;
+    }
+
     function formatShareLabel(count: number): string {
-        return count === 1 ? '/ share' : `(${count.toLocaleString('en-US')} shares)`;
+        return count === 1 ? '1 share' : `${count.toLocaleString('en-US')} shares`;
     }
 
     function formatDate(iso: string) {
@@ -110,163 +149,208 @@
             year: 'numeric'
         });
     }
-
-    function formatDbln(val: number | null | undefined) {
-        return Number(val ?? 0).toLocaleString('en-US', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-        });
-    }
 </script>
 
 <section class="campaign-history">
     <div class="section-header">
-        <h2>Recent Insurgency Campaigns</h2>
+        <h2>Insurgency Campaigns</h2>
         <span class="subtitle">Last {campaigns.length} Recorded FOB Deployments</span>
     </div>
 
     {#if campaigns.length === 0}
-        <div class="empty-state">No insurgency campaigns recorded yet.</div>
+        <Parchment padding="md" variant={1}>
+            <p class="empty-state">No insurgency campaigns recorded yet.</p>
+        </Parchment>
     {:else}
-        <div class="campaign-grid">
-            {#each campaigns as campaign (campaign.campaign_id)}
-                {@const outcomeType = getOutcomeType(campaign.status)}
-                {@const outcome = formatOutcome(campaign.status, isPirate)}
-                {@const perShareRate = isPirate
-                    ? Number(campaign.accumulated_dbln ?? 0)
-                    : getEmpireSiphoned(campaign)}
-                {@const receipt = payoutByCampaign.get(campaign.campaign_id)}
-                {@const estimatedTotal = heldShares * perShareRate}
+        {#if activeCampaign}
+            {@const perShare = isPirate
+                ? Number(activeCampaign.accumulated_dbln ?? 0)
+                : getEmpireSiphoned(activeCampaign)}
+            {@const estimatedTotal = heldShares * perShare}
+            {@const elapsedDays = getElapsedDays(activeCampaign.created_at)}
+            {@const dailyPace = perShare / elapsedDays}
+            {@const victims = getVictims(activeCampaign)}
+            {@const victimTotal = victims[0].amount + victims[1].amount}
+            {@const primaryPct = victimTotal > 0 ? (victims[0].amount / victimTotal) * 100 : 50}
 
-                {@const primaryVictim = isGuristas
-                    ? { name: 'Caldari State', amount: campaign.caldari_dbln, color: '#38bdf8' }
-                    : { name: 'Amarr Empire', amount: campaign.amarr_dbln, color: '#d4af37' }}
-                {@const secondaryVictim = isGuristas
-                    ? { name: 'Gallente Federation', amount: campaign.gallente_dbln, color: '#10b981' }
-                    : { name: 'Minmatar Republic', amount: campaign.minmatar_dbln, color: '#ef4444' }}
-
-                <div class="campaign-card">
-                    <div class="card-top">
+            <div class="active-banner">
+                <Parchment padding="md" variant={1}>
+                    <div class="active-header">
                         <div>
-                            <h3>FOB: {campaign.fob_system_name ?? 'Unknown System'}</h3>
-                            <span class="date">Started {formatDate(campaign.created_at)}</span>
+                            <span class="eyebrow">Current Deployment</span>
+                            <h3 class="active-fob">
+                                FOB: {activeCampaign.fob_system_name ?? 'Unknown System'}
+                            </h3>
+                            <p class="active-meta">
+                                Deployed {formatDate(activeCampaign.created_at)}
+                                <span class="dot">•</span>
+                                Active for <strong>{formatDuration(activeCampaign.created_at)}</strong>
+                            </p>
                         </div>
-                        <span class="outcome-badge {outcome.badgeClass}">
-                            {outcome.label}
-                        </span>
+                        <span class="outcome-badge active">Active Insurgency</span>
                     </div>
 
-                    {#if isPirate}
-                        <div class="total-stolen">
-                            <span>
-                                {#if outcomeType === 'PIRATE_WIN'}
-                                    Paid Out / Share
-                                {:else if outcomeType === 'EMPIRE_WIN'}
-                                    Refunded to Empires
-                                {:else if outcomeType === 'NO_WINNER'}
-                                    Rolled Over / Share
-                                {:else}
-                                    Total Stolen / Share
-                                {/if}
-                            </span>
-                            <strong
-                                class:positive={outcomeType === 'PIRATE_WIN' || outcomeType === 'ACTIVE'}
-                                class:neutral={outcomeType === 'NO_WINNER'}
-                                class:negative={outcomeType === 'EMPIRE_WIN'}
-                            >
-                                {#if outcomeType === 'EMPIRE_WIN'}
-                                    0.00 DBL
-                                {:else}
-                                    +{formatDbln(perShareRate)} DBL
-                                {/if}
-                            </strong>
+                    <hr class="ink-divider" />
+
+                    <div class="active-body">
+                        <!-- Primary Doubloon Readouts -->
+                        <div class="active-coins">
+                            <div class:negative-coin={!isPirate}>
+                                <Doubloon
+                                    value={formatDoubloons(isPirate ? perShare : -perShare)}
+                                    label= 'Stolen per share'
+                                    size="md"
+                                    surface="parchment"
+                                    variant={1}
+                                />
+                            </div>
+
+                            <div class:negative-coin={!isPirate}>
+                                <Doubloon
+                                    value={formatDoubloonRate(isPirate ? dailyPace : -dailyPace)}
+                                    label="Average daily pace per share"
+                                    size="md"
+                                    surface="parchment"
+                                    variant={3}
+                                />
+                            </div>
+
+                            {#if heldShares > 0}
+                                <Doubloon
+                                    value={formatDoubloons(estimatedTotal)}
+                                    label={isPirate
+                                        ? `Estimated chest payout (${formatShareLabel(heldShares)})`
+                                        : `Estimated refund if defended (${formatShareLabel(heldShares)})`}
+                                    size="md"
+                                    surface="parchment"
+                                    variant={2}
+                                />
+                            {/if}
                         </div>
 
-                        {#if outcomeType === 'PIRATE_WIN' && receipt && receipt.total_dbln > 0}
-                            <div class="chest-callout claimed">
-                                <span class="callout-label">
-                                    🏴‍☠️ Your Chest Payout {formatShareLabel(receipt.shares_held)}
-                                </span>
-                                <strong>+{formatDbln(receipt.total_dbln)} doubs</strong>
-                            </div>
-                        {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
-                            <div class="chest-callout pending">
-                                <span class="callout-label">
-                                    ⏳ Est. Chest Win {formatShareLabel(heldShares)}
-                                </span>
-                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
-                            </div>
-                        {:else if outcomeType === 'NO_WINNER' && heldShares > 0 && perShareRate > 0}
-                            <div class="chest-callout rollover">
-                                <span class="callout-label">
-                                    🔄 Carried to Next FOB {formatShareLabel(heldShares)}
-                                </span>
-                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
+                        {#if isPirate}
+                            <div class="victim-split">
+                                <div class="split-header">
+                                    <span style="color: {victims[0].ink}">
+                                        {victims[0].name} stolen: <strong>-{formatDoubloons(victims[0].amount)}</strong>
+                                    </span>
+                                    <span style="color: {victims[1].ink}">
+                                        {victims[1].name} stolen: <strong>-{formatDoubloons(victims[1].amount)}</strong>
+                                    </span>
+                                </div>
+                                <div class="split-bar" aria-hidden="true">
+                                    <div
+                                        class="split-seg"
+                                        style="width: {primaryPct}%; background: {victims[0].bar}"
+                                    ></div>
+                                    <div
+                                        class="split-seg"
+                                        style="width: {100 - primaryPct}%; background: {victims[1].bar}"
+                                    ></div>
+                                </div>
                             </div>
                         {/if}
+                    </div>
+                </Parchment>
+            </div>
+        {/if}
 
-                        <div class="victim-breakdown">
-                            <div class="victim-row">
-                                <span class="empire-name" style="color: {primaryVictim.color}">
-                                    {primaryVictim.name}
-                                </span>
-                                <span class="empire-amount">-{formatDbln(primaryVictim.amount)} doubs</span>
-                            </div>
-                            <div class="victim-row">
-                                <span class="empire-name" style="color: {secondaryVictim.color}">
-                                    {secondaryVictim.name}
-                                </span>
-                                <span class="empire-amount">-{formatDbln(secondaryVictim.amount)} doubs</span>
-                            </div>
-                        </div>
-                    {:else}
-                        <!-- Empire View -->
-                        <div class="total-stolen">
-                            <span>
-                                {#if outcomeType === 'EMPIRE_WIN'}
-                                    Refunded / Share
-                                {:else if outcomeType === 'PIRATE_WIN'}
-                                    Lost to Pirates / Share
-                                {:else if outcomeType === 'NO_WINNER'}
-                                    Held in Escrow / Share
-                                {:else}
-                                    stolen / share
-                                {/if}
-                            </span>
-                            <strong
-                                class:positive={outcomeType === 'EMPIRE_WIN'}
-                                class:negative={outcomeType === 'PIRATE_WIN' || outcomeType === 'ACTIVE'}
-                                class:neutral={outcomeType === 'NO_WINNER'}
-                            >
-                                {outcomeType === 'EMPIRE_WIN' ? '+' : '-'}{formatDbln(perShareRate)} DBL
-                            </strong>
-                        </div>
+        {#if pastCampaigns.length > 0}
+            <div class="past-grid">
+                {#each pastCampaigns as campaign, i (campaign.campaign_id)}
+                    {@const outcomeType = getOutcomeType(campaign.status)}
+                    {@const outcome = formatOutcome(campaign.status, isPirate)}
+                    {@const perShare = isPirate
+                        ? Number(campaign.accumulated_dbln ?? 0)
+                        : getEmpireSiphoned(campaign)}
+                    {@const receipt = payoutByCampaign.get(campaign.campaign_id)}
+                    {@const estimatedTotal = heldShares * perShare}
+                    {@const victims = getVictims(campaign)}
 
-                        {#if outcomeType === 'EMPIRE_WIN' && receipt && receipt.total_dbln > 0}
-                            <div class="chest-callout claimed">
-                                <span class="callout-label">
-                                    🛡️ Your Chest Refund {formatShareLabel(receipt.shares_held)}
+                    {@const coinAmount = isPirate
+                        ? outcomeType === 'EMPIRE_WIN'
+                            ? 0
+                            : perShare
+                        : outcomeType === 'EMPIRE_WIN'
+                          ? perShare
+                          : -perShare}
+
+                    {@const coinLabel = isPirate
+                        ? outcomeType === 'PIRATE_WIN'
+                            ? 'Paid out per share'
+                            : outcomeType === 'EMPIRE_WIN'
+                              ? 'Refunded to empires'
+                              : 'Rolled over per share'
+                        : outcomeType === 'EMPIRE_WIN'
+                          ? 'Refunded per share'
+                          : outcomeType === 'PIRATE_WIN'
+                            ? 'Lost per share'
+                            : 'Held in escrow'}
+
+                    <Parchment
+                        padding="sm"
+                        variant={((i % 3) + 1) as 1 | 2 | 3}
+                        class="past-card"
+                    >
+                        <div class="past-inner">
+                            <div class="past-top">
+                                <div>
+                                    <h3 class="past-fob">
+                                        {campaign.fob_system_name ?? 'Unknown System'}
+                                    </h3>
+                                    <span class="past-date">{formatDate(campaign.created_at)}</span>
+                                </div>
+                                <span class="outcome-badge {outcome.badgeClass}">
+                                    {outcome.label}
                                 </span>
-                                <strong>+{formatDbln(receipt.total_dbln)} doubs</strong>
                             </div>
-                        {:else if outcomeType === 'ACTIVE' && heldShares > 0 && perShareRate > 0}
-                            <div class="chest-callout pending">
-                                <span class="callout-label">
-                                    🛡️ Refund if Defended {formatShareLabel(heldShares)}
-                                </span>
-                                <strong>+{formatDbln(estimatedTotal)} doubs</strong>
+
+                            <div class="past-coin" class:negative-coin={coinAmount < 0}>
+                                <Doubloon
+                                    value={formatDoubloons(coinAmount)}
+                                    label={coinLabel}
+                                    size="sm"
+                                    surface="parchment"
+                                    variant={((i % 4) + 1) as 1 | 2 | 3 | 4}
+                                />
                             </div>
-                        {/if}
-                    {/if}
-                </div>
-            {/each}
-        </div>
+
+                            {#if ((isPirate && outcomeType === 'PIRATE_WIN') || (!isPirate && outcomeType === 'EMPIRE_WIN')) && receipt && receipt.total_dbln > 0}
+                                <div class="chest-callout claimed">
+                                    <span>
+                                        {isPirate ? '🏴‍☠️ Chest payout' : '🛡️ Chest refund'}
+                                        ({formatShareLabel(receipt.shares_held)})
+                                    </span>
+                                    <strong>{formatDoubloons(receipt.total_dbln)} doubs</strong>
+                                </div>
+                            {:else if isPirate && outcomeType === 'NO_WINNER' && heldShares > 0 && perShare > 0}
+                                <div class="chest-callout rollover">
+                                    <span>🔄 Carried to next FOB</span>
+                                    <strong>{formatDoubloons(estimatedTotal)} doubs</strong>
+                                </div>
+                            {/if}
+
+                            {#if isPirate}
+                                <div class="victim-breakdown">
+                                    {#each victims as v}
+                                        <div class="victim-row">
+                                            <span class="empire-name" style="color: {v.ink}">{v.name}</span>
+                                            <span class="empire-amount">-{formatDoubloons(v.amount)}</span>
+                                        </div>
+                                    {/each}
+                                </div>
+                            {/if}
+                        </div>
+                    </Parchment>
+                {/each}
+            </div>
+        {/if}
     {/if}
 </section>
 
 <style>
     .campaign-history {
-        margin-top: 40px;
+        margin-top: 2.5rem;
     }
 
     .section-header {
@@ -274,205 +358,301 @@
         justify-content: space-between;
         align-items: baseline;
         flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 20px;
-        border-bottom: 1px solid color-mix(in srgb, var(--accent, #a855f7) 25%, transparent);
-        padding-bottom: 12px;
+        gap: 0.75rem;
+        margin-bottom: 1.25rem;
     }
 
     h2 {
         margin: 0;
-        font-size: 1.4rem;
-        color: var(--accent, #a855f7);
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
+        font-family: 'Pirata One', Georgia, serif;
+        font-size: clamp(1.75rem, 3.5vw, 2.3rem);
+        font-weight: 400;
+        letter-spacing: 0.04em;
+        color: #e0cfa1;
+        text-shadow: 0 3px 6px rgba(0, 0, 0, 0.75);
     }
 
     .subtitle {
-        font-size: 0.9rem;
-        color: #9ca3af;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-style: italic;
+        font-size: 1.05rem;
+        color: #b39e72;
     }
 
     .empty-state {
-        background: rgba(31, 41, 55, 0.5);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 24px;
+        margin: 1rem 0;
         text-align: center;
-        color: #9ca3af;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-style: italic;
+        font-size: 1.1rem;
+        color: #543218;
     }
 
-    .campaign-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 20px;
+    /* Full-width Active Campaign Banner */
+    .active-banner {
+        margin-bottom: 1.5rem;
     }
 
-    .campaign-card {
-        background: rgba(17, 24, 39, 0.75);
-        backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 14px;
-        padding: 20px;
-        display: flex;
-        flex-direction: column;
-        gap: 14px;
-    }
-
-    .card-top {
+    .active-header {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 12px;
+        flex-wrap: wrap;
+        gap: 0.75rem;
     }
 
-    h3 {
-        margin: 4px 0;
-        font-size: 1.2rem;
-        color: #f3f4f6;
-    }
-
-    .date {
-        font-size: 0.8rem;
-        color: #6b7280;
-    }
-
-    .outcome-badge {
-        font-size: 0.72rem;
+    .eyebrow {
+        display: block;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.82rem;
         font-weight: 700;
-        letter-spacing: 0.8px;
-        padding: 4px 10px;
-        border-radius: 999px;
-        white-space: nowrap;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #7c4a03;
     }
 
-    .outcome-badge.active {
-        background: rgba(245, 158, 11, 0.15);
-        color: #fbbf24;
-        border: 1px solid rgba(245, 158, 11, 0.4);
+    .active-fob {
+        margin: 0.15rem 0 0.25rem;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: clamp(1.5rem, 3vw, 2rem);
+        font-weight: 700;
+        color: #2b180a;
+        line-height: 1.1;
     }
 
-    .outcome-badge.won {
-        background: rgba(16, 185, 129, 0.15);
-        color: #34d399;
-        border: 1px solid rgba(16, 185, 129, 0.4);
+    .active-meta {
+        margin: 0;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 1rem;
+        color: #543218;
     }
 
-    .outcome-badge.lost {
-        background: rgba(239, 68, 68, 0.15);
-        color: #f87171;
-        border: 1px solid rgba(239, 68, 68, 0.4);
+    .dot {
+        margin: 0 0.35rem;
     }
 
-    .outcome-badge.rollover {
-        background: rgba(168, 85, 247, 0.15);
-        color: #c084fc;
-        border: 1px solid rgba(168, 85, 247, 0.4);
+    .ink-divider {
+        border: 0;
+        height: 1.5px;
+        margin: 1rem 0 1.25rem;
+        background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(74, 42, 16, 0.45) 15%,
+            rgba(74, 42, 16, 0.45) 85%,
+            transparent
+        );
     }
 
-    .outcome-badge.ended {
-        background: rgba(156, 163, 175, 0.15);
-        color: #d1d5db;
-        border: 1px solid rgba(156, 163, 175, 0.35);
+    .active-body {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
     }
 
-    .total-stolen {
+    .active-coins {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        align-items: center;
+        justify-items: center;
+        gap: 1.5rem;
+        width: 100%;
+    }
+
+    .victim-split {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+    }
+
+    .split-header {
         display: flex;
         justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        background: rgba(31, 41, 55, 0.7);
-        padding: 12px 14px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.05);
-    }
-
-    .total-stolen span {
-        font-size: 0.85rem;
-        color: #9ca3af;
-    }
-
-    .total-stolen strong {
-        font-size: 1.15rem;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.96rem;
         font-variant-numeric: tabular-nums;
+    }
+
+    .split-bar {
+        display: flex;
+        height: 10px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(74, 42, 16, 0.18);
+        border: 1px solid rgba(74, 42, 16, 0.3);
+    }
+
+    .split-seg {
+        height: 100%;
+        transition: width 0.3s ease;
+    }
+
+    /* 3-Column Past Campaigns Grid */
+    .past-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.25rem;
+    }
+
+    :global(.past-card) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    :global(.past-card .parchment-content) {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+    }
+
+    .past-inner {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        gap: 0.85rem;
+    }
+
+    .past-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .past-fob {
+        margin: 0;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: #2b180a;
+        line-height: 1.15;
+    }
+
+    .past-date {
+        font-family: 'EB Garamond', Georgia, serif;
+        font-style: italic;
+        font-size: 0.88rem;
+        color: #5e3e22;
+    }
+
+    .past-coin {
+        display: flex;
+        justify-content: center;
+        padding: 0.25rem 0;
+    }
+
+    .negative-coin :global(.emblem) {
+        color: #7a120d;
+    }
+
+    /* Outcome Stamps */
+    .outcome-badge {
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 0.2rem 0.6rem;
+        border-radius: 4px;
         white-space: nowrap;
         flex-shrink: 0;
     }
 
-    .total-stolen strong.positive {
-        color: #10b981;
+    .outcome-badge.active {
+        background: rgba(180, 114, 16, 0.18);
+        color: #6b3d04;
+        border: 1px solid rgba(150, 92, 12, 0.55);
     }
 
-    .total-stolen strong.negative {
-        color: #ef4444;
+    .outcome-badge.won {
+        background: rgba(29, 78, 53, 0.16);
+        color: #16442c;
+        border: 1px solid rgba(29, 78, 53, 0.5);
     }
 
-    .total-stolen strong.neutral {
-        color: #c084fc;
+    .outcome-badge.lost {
+        background: rgba(139, 29, 24, 0.14);
+        color: #7a120d;
+        border: 1px solid rgba(139, 29, 24, 0.45);
+    }
+
+    .outcome-badge.rollover {
+        background: rgba(91, 33, 182, 0.12);
+        color: #4c1d95;
+        border: 1px solid rgba(91, 33, 182, 0.4);
+    }
+
+    .outcome-badge.ended {
+        background: rgba(74, 42, 16, 0.12);
+        color: #4a2c14;
+        border: 1px solid rgba(74, 42, 16, 0.35);
     }
 
     .chest-callout {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        border-radius: 8px;
-        font-size: 0.85rem;
-    }
-
-    .chest-callout .callout-label {
-        font-weight: 500;
+        gap: 0.5rem;
+        padding: 0.45rem 0.65rem;
+        border-radius: 5px;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.92rem;
     }
 
     .chest-callout strong {
-        font-size: 0.95rem;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
     }
 
     .chest-callout.claimed {
-        background: rgba(16, 185, 129, 0.14);
-        border: 1px solid rgba(16, 185, 129, 0.38);
-        color: #6ee7b7;
-    }
-
-    .chest-callout.claimed strong {
-        color: #34d399;
-    }
-
-    .chest-callout.pending {
-        background: rgba(245, 158, 11, 0.1);
-        border: 1px solid rgba(245, 158, 11, 0.3);
-        color: #fcd34d;
+        background: rgba(29, 78, 53, 0.14);
+        border: 1px solid rgba(29, 78, 53, 0.45);
+        color: #163d29;
     }
 
     .chest-callout.rollover {
-        background: rgba(168, 85, 247, 0.12);
-        border: 1px solid rgba(168, 85, 247, 0.32);
-        color: #d8b4fe;
+        background: rgba(91, 33, 182, 0.1);
+        border: 1px solid rgba(91, 33, 182, 0.35);
+        color: #4c1d95;
     }
 
     .victim-breakdown {
+        margin-top: auto;
+        padding-top: 0.5rem;
+        border-top: 1px dashed rgba(74, 42, 16, 0.3);
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding-top: 2px;
+        gap: 0.25rem;
     }
 
     .victim-row {
         display: flex;
         justify-content: space-between;
-        font-size: 0.9rem;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.95rem;
     }
 
     .empire-name {
-        font-weight: 600;
-        color: #9ca3af;
+        font-weight: 700;
     }
 
     .empire-amount {
-        color: #d1d5db;
+        color: #3a2210;
         font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 900px) {
+        .past-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 600px) {
+        .past-grid {
+            grid-template-columns: 1fr;
+        }
     }
 </style>

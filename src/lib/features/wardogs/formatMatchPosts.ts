@@ -188,6 +188,15 @@ function toAsciiSafe(text: string): string {
         .replace(/[^\x00-\x7F]/g, '');
 }
 
+function escapeRedditCell(text: string): string {
+    return text
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/\|/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/([*_~`^\[\]])/g, '\\$1')
+        .trim();
+}
+
 function isMatchTeam(entry: EloLadderEntry, m: WardogsMatch): boolean {
     return m.teams.some(
         (t) =>
@@ -518,9 +527,10 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
         (best, cur) => (cur.kills > best.kills ? cur : best),
         m.distanceBuckets[0]
     );
+    const esc = escapeRedditCell;
 
     const lines: string[] = [
-        `__🗓️ Match Results — ${m.map} (${m.layout} · ${m.weather})__    `,
+        `__🗓️ Match Results — ${esc(m.map)} (${esc(m.layout)} · ${esc(m.weather)})__    `,
         `*${formatUtcEnglish(m.playedAtUtc)} · ${ratedLabel}*    `,
         `[📊 Full Match Stats on GWL.gg](https://gwl.gg/matches/${m.id})    `,
         '',
@@ -536,7 +546,7 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
     for (const t of m.teams) {
         const dot = FACTION_META[t.faction].unicode;
         lines.push(
-            `| ${unicodeMedal(t.rank)} ${t.rank} | [**${t.tag}** ${t.name}](https://gwl.gg/teams/${t.slug}) | ${dot} ${t.faction} | ${t.score} | ${formatElo(t.eloDelta, 'reddit')} |`
+            `| ${unicodeMedal(t.rank)} ${t.rank} | [**${esc(t.tag)}** ${esc(t.name)}](https://gwl.gg/teams/${t.slug}) | ${dot} ${t.faction} | ${t.score} | ${formatElo(t.eloDelta, 'reddit')} |`
         );
     }
 
@@ -575,37 +585,37 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
 
     const a = m.awards;
     const teamCell = (faction: FactionName, tag: string, slug: string) =>
-        `${FACTION_META[faction].unicode} [${tag}](https://gwl.gg/teams/${slug})`;
+        `${FACTION_META[faction].unicode} [${esc(tag)}](https://gwl.gg/teams/${slug})`;
 
     if (a.mvp) {
-        lines.push(`| 🏆 **MVP / Most Kills** | ${a.mvp.player} | ${teamCell(a.mvp.faction, a.mvp.teamTag, a.mvp.teamSlug)} | ${a.mvp.kills} kills *(${a.mvp.deaths} deaths)* |`);
+        lines.push(`| 🏆 **MVP / Most Kills** | ${esc(a.mvp.player)} | ${teamCell(a.mvp.faction, a.mvp.teamTag, a.mvp.teamSlug)} | ${a.mvp.kills} kills *(${a.mvp.deaths} deaths)* |`);
     }
     if (a.mostHeadshots) {
-        lines.push(`| 🎯 **Most Headshots** | ${a.mostHeadshots.player} | ${teamCell(a.mostHeadshots.faction, a.mostHeadshots.teamTag, a.mostHeadshots.teamSlug)} | ${a.mostHeadshots.headshots} headshots |`);
+        lines.push(`| 🎯 **Most Headshots** | ${esc(a.mostHeadshots.player)} | ${teamCell(a.mostHeadshots.faction, a.mostHeadshots.teamTag, a.mostHeadshots.teamSlug)} | ${a.mostHeadshots.headshots} headshots |`);
     }
     if (a.firstBlood) {
-        lines.push(`| 🩸 **First Blood** | ${a.firstBlood.player} | ${teamCell(a.firstBlood.faction, a.firstBlood.teamTag, a.firstBlood.teamSlug)} | Eliminated ${a.firstBlood.victim} |`);
+        lines.push(`| 🩸 **First Blood** | ${esc(a.firstBlood.player)} | ${teamCell(a.firstBlood.faction, a.firstBlood.teamTag, a.firstBlood.teamSlug)} | Eliminated ${esc(a.firstBlood.victim)} |`);
     }
     if (a.bestKd) {
-        lines.push(`| 📈 **Best K/D** | ${a.bestKd.player} | ${teamCell(a.bestKd.faction, a.bestKd.teamTag, a.bestKd.teamSlug)} | ${a.bestKd.kd.toFixed(2)} K/D *(${a.bestKd.kills}K / ${a.bestKd.deaths}D)* |`);
+        lines.push(`| 📈 **Best K/D** | ${esc(a.bestKd.player)} | ${teamCell(a.bestKd.faction, a.bestKd.teamTag, a.bestKd.teamSlug)} | ${a.bestKd.kd.toFixed(2)} K/D *(${a.bestKd.kills}K / ${a.bestKd.deaths}D)* |`);
     }
     if (a.longestStreak) {
-        lines.push(`| 🔥 **Longest Streak** | ${a.longestStreak.player} | ${teamCell(a.longestStreak.faction, a.longestStreak.teamTag, a.longestStreak.teamSlug)} | ${a.longestStreak.streak} kills |`);
+        lines.push(`| 🔥 **Longest Streak** | ${esc(a.longestStreak.player)} | ${teamCell(a.longestStreak.faction, a.longestStreak.teamTag, a.longestStreak.teamSlug)} | ${a.longestStreak.streak} kills |`);
     }
     if (a.mostVehicleKills) {
-        lines.push(`| 🚜 **Most Vehicle Kills** | ${a.mostVehicleKills.player} | ${teamCell(a.mostVehicleKills.faction, a.mostVehicleKills.teamTag, a.mostVehicleKills.teamSlug)} | ${a.mostVehicleKills.kills} kills |`);
+        lines.push(`| 🚜 **Most Vehicle Kills** | ${esc(a.mostVehicleKills.player)} | ${teamCell(a.mostVehicleKills.faction, a.mostVehicleKills.teamTag, a.mostVehicleKills.teamSlug)} | ${a.mostVehicleKills.kills} kills |`);
     }
     if (a.longestShot) {
-        lines.push(`| 🔭 **Longest Shot** | ${a.longestShot.player} | ${teamCell(a.longestShot.faction, a.longestShot.teamTag, a.longestShot.teamSlug)} | ${a.longestShot.distanceMeters} m *(${a.longestShot.weapon})* |`);
+        lines.push(`| 🔭 **Longest Shot** | ${esc(a.longestShot.player)} | ${teamCell(a.longestShot.faction, a.longestShot.teamTag, a.longestShot.teamSlug)} | ${a.longestShot.distanceMeters} m *(${esc(a.longestShot.weapon)})* |`);
     }
     if (a.wallbanger) {
-        lines.push(`| 🧱 **Wallbanger** | ${a.wallbanger.player} | ${teamCell(a.wallbanger.faction, a.wallbanger.teamTag, a.wallbanger.teamSlug)} | ${a.wallbanger.coverKills} cover kills |`);
+        lines.push(`| 🧱 **Wallbanger** | ${esc(a.wallbanger.player)} | ${teamCell(a.wallbanger.faction, a.wallbanger.teamTag, a.wallbanger.teamSlug)} | ${a.wallbanger.coverKills} cover kills |`);
     }
     if (a.survivor) {
-        lines.push(`| ❤️ **Survivor** | ${a.survivor.player} | ${teamCell(a.survivor.faction, a.survivor.teamTag, a.survivor.teamSlug)} | ${a.survivor.deaths} ${a.survivor.deaths === 1 ? 'death' : 'deaths'} |`);
+        lines.push(`| ❤️ **Survivor** | ${esc(a.survivor.player)} | ${teamCell(a.survivor.faction, a.survivor.teamTag, a.survivor.teamSlug)} | ${a.survivor.deaths} ${a.survivor.deaths === 1 ? 'death' : 'deaths'} |`);
     }
 
-    // Map highlight badges for the Top 10 Players table
+    // Map highlight badges using raw names before escaping
     const playerBadge = new Map<string, string>();
     if (a.firstBlood) playerBadge.set(a.firstBlood.player, '🩸');
     if (a.longestStreak) playerBadge.set(a.longestStreak.player, '🔥');
@@ -627,7 +637,8 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
         const rankNum = idx + 1;
         const rankLabel = rankNum <= 3 ? `${unicodeMedal(rankNum)} ${rankNum}` : `${rankNum}`;
         const badge = playerBadge.get(p.name);
-        const nameCell = badge ? `${badge} ${p.name}` : p.name;
+        const safeName = esc(p.name);
+        const nameCell = badge ? `${badge} ${safeName}` : safeName;
         lines.push(
             `| ${rankLabel} | ${teamCell(p.faction, p.teamTag, p.teamSlug)} | ${nameCell} | ${p.kills} | ${p.deaths} | ${p.headshots} | ${p.kd.toFixed(2)} |`
         );
@@ -646,7 +657,7 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
     );
 
     for (const w of m.weapons.slice(0, 10)) {
-        lines.push(`| ${w.name} | ${num(w.kills)} | ${w.headshots > 0 ? num(w.headshots) : '—'} |`);
+        lines.push(`| ${esc(w.name)} | ${num(w.kills)} | ${w.headshots > 0 ? num(w.headshots) : '—'} |`);
     }
 
     if (m.distanceBuckets && m.distanceBuckets.length > 0) {
@@ -688,18 +699,18 @@ export function formatRedditPost(m: WardogsMatch, eloLadder?: EloLadderEntry[]):
             const delta = lookupEloDelta(eloByTeam, e);
             const deltaBadge =
                 delta !== undefined ? ` ${formatEloDeltaBadge(delta, 'reddit')}` : '';
-            const teamLabel = formatBracketedTeam(e.tag, e.name);
+            const teamLabel = esc(formatBracketedTeam(e.tag, e.name));
             const teamLink = e.slug
                 ? `[${teamLabel}](https://gwl.gg/teams/${e.slug})`
                 : teamLabel;
             const eloStr = `${num(e.elo)}${deltaBadge}`;
             if (played) {
                 lines.push(
-                    `| **${e.rank}** | **${teamLink}** | **${e.region}** | **${e.played}** | **${eloStr}** |`
+                    `| **${e.rank}** | **${teamLink}** | **${esc(e.region)}** | **${e.played}** | **${eloStr}** |`
                 );
             } else {
                 lines.push(
-                    `| ${e.rank} | ${teamLink} | ${e.region} | ${e.played} | ${eloStr} |`
+                    `| ${e.rank} | ${teamLink} | ${esc(e.region)} | ${e.played} | ${eloStr} |`
                 );
             }
         }

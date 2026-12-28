@@ -932,6 +932,28 @@ export type Database = {
           },
         ]
       }
+      user_profiles: {
+        Row: {
+          avatar_url: string | null
+          display_name: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          display_name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          display_name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_transactions: {
         Row: {
           asset_id: string
@@ -1013,6 +1035,16 @@ export type Database = {
       get_current_asset_odometer: {
         Args: { p_asset_id: string }
         Returns: number
+      }
+      get_leaderboard: {
+        Args: { p_limit?: number }
+        Returns: {
+          avatar_url: string
+          current_streak: number
+          display_name: string
+          net_worth: number
+          user_id: string
+        }[]
       }
       get_user_dashboard_stats: { Args: { p_user_id: string }; Returns: Json }
       liquidate_abandoned_guests: {

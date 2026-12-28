@@ -2,6 +2,7 @@
     import { enhance } from "$app/forms";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
+    import PirateButton from "$lib/components/pirate/PirateButton.svelte";
     import type { GameId } from "$lib/types/market";
 
     let {
@@ -125,27 +126,24 @@
                     </div>
 
                     <div class="action-buttons">
-                        <button
-                            type="submit"
-                            name="action_type"
-                            value="buy"
-                            class="buy-btn"
-                        >
-                            {isProcessing && tradeMessage.includes("Buying")
-                                ? "Settling..."
-                                : "Buy"}
-                        </button>
-                        <button
-                            type="submit"
-                            name="action_type"
-                            value="sell"
-                            class="sell-btn"
-                        >
-                            {isProcessing && tradeMessage.includes("Selling")
-                                ? "Settling..."
-                                : "Sell"}
-                        </button>
-                    </div>
+    <PirateButton
+        type="submit"
+        name="action_type"
+        value="buy"
+        variant={isProcessing && tradeMessage.includes("Buying") ? "processing" : "primary"}
+    >
+        {isProcessing && tradeMessage.includes("Buying") ? "Settling..." : "Buy"}
+    </PirateButton>
+
+    <PirateButton
+        type="submit"
+        name="action_type"
+        value="sell"
+        variant={isProcessing && tradeMessage.includes("Selling") ? "processing" : "danger"}
+    >
+        {isProcessing && tradeMessage.includes("Selling") ? "Settling..." : "Sell"}
+    </PirateButton>
+</div>
                 </div>
             </form>
         </fieldset>

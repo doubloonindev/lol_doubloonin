@@ -2,6 +2,7 @@
     import { enhance } from "$app/forms";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
+    import PirateButton from "../pirate/PirateButton.svelte";
 
     let {
         engagement = { current_streak: 0, last_action_date: null },
@@ -104,42 +105,6 @@
             />
         </div>
 
-        <p class="subtext streak-msg">
-            {#if streakStatus === "CLAIMED"}
-                You've secured your streak for today!
-            {:else if streakStatus === "READY"}
-                {#if effectiveHasTradedToday}
-                    Your streak is alive. Claim your bonus!
-                {:else}
-                    Execute 1 trade today to continue your streak.
-                {/if}
-            {:else}
-                {#if effectiveHasTradedToday}
-                    Start a brand new streak today!
-                {:else}
-                    Execute 1 trade today to start a new streak.
-                {/if}
-            {/if}
-        </p>
-
-        {#if streakStatus !== "CLAIMED"}
-            <p class="subtext streak-msg">
-                {#if streakStatus === "READY"}
-                    {#if effectiveHasTradedToday}
-                        Your streak is alive. Claim your bonus!
-                    {:else}
-                        Execute 1 trade today to continue your streak.
-                    {/if}
-                {:else}
-                    {#if effectiveHasTradedToday}
-                        Start a brand new streak today!
-                    {:else}
-                        Execute 1 trade today to start a new streak.
-                    {/if}
-                {/if}
-            </p>
-        {/if}
-
         <form
             method="POST"
             {action}
@@ -183,22 +148,27 @@
                 };
             }}
         >
-            <button
-                class="streak-btn"
-                class:btn-locked={!effectiveHasTradedToday || streakStatus === "CLAIMED"}
-                disabled={!effectiveHasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
-            >
-                {#if isClaimingStreak}
-                    Settling...
-                {:else if streakStatus === "CLAIMED"}
-                    <span class="btn-main">Secured Today</span>
-                    <span class="btn-sub" aria-live="off">Next claim in {resetCountdown}</span>
-                {:else if !effectiveHasTradedToday}
-                    Trade to Unlock
-                {:else}
-                    Claim Bonus
-                {/if}
-            </button>
+            <PirateButton
+    variant={isClaimingStreak
+        ? "processing"
+        : !effectiveHasTradedToday || streakStatus === "CLAIMED"
+          ? "locked"
+          : "primary"}
+    disabled={!effectiveHasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
+    subtext={!isClaimingStreak && streakStatus === "CLAIMED"
+        ? `Next claim in ${resetCountdown}`
+        : undefined}
+>
+    {#if isClaimingStreak}
+        Settling...
+    {:else if streakStatus === "CLAIMED"}
+        Secured Today
+    {:else if !effectiveHasTradedToday}
+        Trade to Unlock
+    {:else}
+        Claim Bonus
+    {/if}
+</PirateButton>
         </form>
 
         {#if streakMessage}
@@ -237,7 +207,6 @@
         font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
         font-size: 0.95rem;
         font-weight: 700;
-        text-transform: uppercase;
         letter-spacing: 0.1em;
         color: #3a2210;
     }
@@ -249,111 +218,9 @@
         padding: 0.65rem 0 0.25rem;
     }
 
-    .subtext {
-        margin: 0.25rem 0 0;
-        text-align: center;
-        font-family: 'IM Fell English', Georgia, serif;
-        font-style: italic;
-        font-size: 1rem;
-        color: #543218;
-    }
-
-    .streak-msg {
-        min-height: 2.4em;
-    }
-
-    .countdown-readout {
-        margin: -0.25rem 0 0;
-        text-align: center;
-        font-family: 'IM Fell English', Georgia, serif;
-        font-size: 0.95rem;
-        color: #4a2a10;
-    }
-
-    .countdown-time {
-        font-family: 'Cinzel', Georgia, serif;
-        font-weight: 700;
-        font-size: 0.9rem;
-        letter-spacing: 0.04em;
-        font-variant-numeric: tabular-nums;
-        color: #2b180a;
-    }
-
     .card-form {
         margin-top: auto;
         padding-top: 0.65rem;
-    }
-
-    .streak-btn {
-        width: 100%;
-        padding: 0.78rem 1rem;
-        background: linear-gradient(180deg, #2d6f4e 0%, #1d4e35 100%);
-        color: #f6ead2;
-        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-        font-size: 0.96rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border: 2px solid #2b180a;
-        border-radius: 6px;
-        cursor: pointer;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 240, 200, 0.25),
-            0 3px 0 #143624,
-            0 6px 12px rgba(36, 18, 5, 0.3);
-        transition: transform 0.12s ease, filter 0.2s ease, opacity 0.2s ease;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.2rem;
-    }
-
-    .streak-btn {
-        /* keep your existing .streak-btn rules, and add: */
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 0.2rem;
-    }
-
-    .btn-main {
-        line-height: 1.15;
-    }
-
-    .btn-sub {
-        font-family: 'IM Fell English', Georgia, serif;
-        font-style: italic;
-        font-size: 0.85rem;
-        font-weight: 400;
-        letter-spacing: 0.02em;
-        text-transform: none;
-        font-variant-numeric: tabular-nums;
-        opacity: 0.88;
-    }
-
-    .streak-btn:not(:disabled):hover {
-        filter: brightness(1.08);
-        transform: translateY(-1px);
-    }
-
-    .streak-btn:not(:disabled):active {
-        transform: translateY(1px) scale(0.98);
-    }
-
-    .streak-btn:disabled {
-        background: rgba(74, 42, 16, 0.18);
-        color: #5e3e22;
-        border-color: rgba(74, 42, 16, 0.35);
-        box-shadow: none;
-        cursor: not-allowed;
-    }
-
-    .streak-btn.btn-locked:disabled {
-        background: rgba(74, 42, 16, 0.12);
-        color: #6b4c30;
-        border: 1.5px dashed rgba(74, 42, 16, 0.4);
     }
 
     .claim-feedback {

@@ -1,5 +1,4 @@
 <script lang="ts">
-    import "@fontsource/cinzel/700.css";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import AssetIcon from "$lib/components/market/AssetIcon.svelte";

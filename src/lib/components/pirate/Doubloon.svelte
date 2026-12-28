@@ -1,5 +1,5 @@
 <script lang="ts">
-    import '@fontsource/cinzel/700.css';
+    import '@fontsource/eb-garamond/700.css';
     import type { Snippet } from 'svelte';
 
     let {
@@ -150,8 +150,8 @@
         gap: 0.65rem;
     }
 
-    .coin-label {
-        font-family: 'Cinzel', Georgia, serif;
+   .coin-label {
+        font-family: 'EB Garamond', Georgia, serif;
         font-size: 0.95rem;
         font-weight: 700;
         letter-spacing: 0.06em;
@@ -228,7 +228,7 @@
         padding: 0 var(--coin-pad-x);
         display: inline-grid;
         place-items: center;
-        font-family: 'Cinzel', Georgia, serif;
+        font-family: 'EB Garamond', Georgia, serif;
         font-weight: 700;
         background: none;
         border: none;

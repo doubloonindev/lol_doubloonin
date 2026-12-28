@@ -1,10 +1,10 @@
 <script lang="ts">
-    import { enhance } from "$app/forms";
     import ChestContribution from "$lib/components/market/ChestContribution.svelte";
+    import DailyStreak from "$lib/components/market/DailyStreak.svelte";
+    import PayoutChest from "$lib/components/market/PayoutChest.svelte";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import type { ChestContributor } from "$lib/types/market";
-    import DailyStreak from "$lib/components/market/DailyStreak.svelte";
 
     let {
         netWorth = $bindable(),
@@ -29,8 +29,6 @@
     // --- Yield Ledger State ---
     let yieldPerMs = $derived(dailyYield / 86400000);
     let visualPendingPayout = $state(0);
-    let isProcessing = $state(false);
-    let claimMessage = $state("");
     let elapsedSinceSyncMs = $state(0);
 
     let tickerStartPayout = $state(0);
@@ -103,7 +101,19 @@
         return first ? [{ ...first, chestAmount: newPending }] : [];
     }
 
-    // Single source of truth: Pending Ledger always equals the exact live sum of active contributors
+    function handleClaimSuccess({ newPending }: { newPending: number }) {
+        optimisticContributors = buildPostClaimContributors(chestContributors, newPending);
+        tickerStartPayout = newPending;
+        tickerStartTime = Date.now();
+        elapsedSinceSyncMs = 0;
+        visualPendingPayout = newPending;
+    }
+
+    function handleClaimComplete() {
+        optimisticContributors = null;
+    }
+
+    // Single source of truth: Payout Chest always equals the exact live sum of active contributors
     let liveTotalFromContributors = $derived.by(() => {
         if (activeContributors.length === 0) return null;
 
@@ -131,11 +141,6 @@
     // --- Formatted Coin Readouts ---
     let formattedNetWorth = $derived(Math.round(netWorth).toLocaleString("en-US"));
     let formattedBalance = $derived(Math.round(balance).toLocaleString("en-US"));
-    let formattedPending = $derived.by(() => {
-        const normalized = Math.abs(displayedPendingPayout) < 0.0005 ? 0 : displayedPendingPayout;
-        const sign = normalized > 0 ? "+" : "";
-        return `${sign}${normalized.toFixed(3)}`;
-    });
 </script>
 
 <div class="financial-overview">
@@ -161,100 +166,15 @@
         </div>
     </Parchment>
 
-    <!-- Card 3: Pending Ledger -->
-    <Parchment padding="md" variant={3} class="ledger-card">
-        <div class="card-inner">
-            <h3 class="card-heading">Payout Chest</h3>
-
-            <div class="coin-center" class:negative-coin={displayedPendingPayout < 0}>
-                <Doubloon
-                    value={formattedPending}
-                    label="DBL Unclaimed Yield"
-                    size="md"
-                    surface="parchment"
-                />
-            </div>
-
-            <form
-                method="POST"
-                action="?/redeem"
-                class="card-form"
-                use:enhance={() => {
-                    isProcessing = true;
-                    claimMessage = "⏳ adding to liquid stack...";
-
-                    return async ({ result, update }) => {
-                        isProcessing = false;
-
-                        if (result.type === "success") {
-                            const data = result.data as {
-                                claimedAmount?: number;
-                                newPending?: number;
-                                newBalance?: number;
-                            } | undefined;
-
-                            const claimed = Number(data?.claimedAmount ?? 0);
-                            const newPending =
-                                data?.newPending !== undefined
-                                    ? Number(data.newPending)
-                                    : Math.max(0, displayedPendingPayout - claimed);
-
-                            optimisticContributors = buildPostClaimContributors(
-                                chestContributors,
-                                newPending
-                            );
-                            tickerStartPayout = newPending;
-                            tickerStartTime = Date.now();
-                            elapsedSinceSyncMs = 0;
-                            visualPendingPayout = newPending;
-
-                            if (data?.newBalance !== undefined) {
-                                const prevBalance = balance;
-                                balance = Number(data.newBalance);
-                                netWorth = netWorth + (balance - prevBalance);
-                            }
-
-                            claimMessage = `✅ stacked ${claimed.toLocaleString("en-US")} doubs to liquid stack!`;
-                        } else if (result.type === "failure") {
-                            const data = result.data as { error?: string } | undefined;
-                            claimMessage = `❌ Claim Failed: ${data?.error || "Unknown Error"}`;
-                        } else {
-                            claimMessage = "❌ Network error occurred.";
-                        }
-
-                        await update({ reset: false });
-                        optimisticContributors = null;
-                    };
-                }}
-            >
-                <button
-                    class="redeem-btn"
-                    class:btn-negative={displayedPendingPayout < 0}
-                    disabled={displayedPendingPayout < 1 || isProcessing}
-                >
-                    {#if isProcessing}
-                        Settling...
-                    {:else if displayedPendingPayout < 0}
-                        Negative Yield
-                    {:else if displayedPendingPayout < 1}
-                        Min. 1 DBL Required
-                    {:else}
-                        Claim Funds
-                    {/if}
-                </button>
-            </form>
-
-            {#if claimMessage}
-                <p
-                    class="claim-feedback"
-                    class:error={claimMessage.includes("❌")}
-                    class:processing={isProcessing}
-                >
-                    {claimMessage}
-                </p>
-            {/if}
-        </div>
-    </Parchment>
+    <!-- Card 3: Payout Chest -->
+    <PayoutChest
+        pendingAmount={displayedPendingPayout}
+        {dailyYield}
+        bind:balance
+        bind:netWorth
+        onClaimSuccess={handleClaimSuccess}
+        onClaimComplete={handleClaimComplete}
+    />
 
     <!-- Card 4: Daily Streak -->
     <DailyStreak
@@ -267,13 +187,13 @@
     <!-- Card 5: Chest Contribution Breakdown -->
     {#if contributorCount > 0}
         <ChestContribution
-            contributors={activeContributors}
-            totalPending={displayedPendingPayout}
-            elapsedMs={elapsedSinceSyncMs}
-            {ownedCategories}
-            maxHeight="260px"
-            compact
-        />
+    contributors={activeContributors}
+    totalPending={displayedPendingPayout}
+    elapsedMs={elapsedSinceSyncMs}
+    {ownedCategories}
+    maxHeight="185px"
+    compact
+/>
     {/if}
 </div>
 
@@ -321,10 +241,6 @@
         padding: 0.65rem 0 0.25rem;
     }
 
-    .negative-coin :global(.emblem) {
-        color: #7a120d;
-    }
-
     .subtext {
         margin: 0.25rem 0 0;
         text-align: center;
@@ -332,84 +248,5 @@
         font-style: italic;
         font-size: 1rem;
         color: #543218;
-    }
-
-    .card-form {
-        margin-top: auto;
-        padding-top: 0.65rem;
-    }
-
-    .redeem-btn {
-        width: 100%;
-        padding: 0.78rem 1rem;
-        background: linear-gradient(180deg, #2d6f4e 0%, #1d4e35 100%);
-        color: #f6ead2;
-        font-family: 'Cinzel', 'IM Fell English', Georgia, serif;
-        font-size: 0.96rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        border: 2px solid #2b180a;
-        border-radius: 6px;
-        cursor: pointer;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 240, 200, 0.25),
-            0 3px 0 #143624,
-            0 6px 12px rgba(36, 18, 5, 0.3);
-        transition: transform 0.12s ease, filter 0.2s ease, opacity 0.2s ease;
-    }
-
-    .redeem-btn:not(:disabled):hover {
-        filter: brightness(1.08);
-        transform: translateY(-1px);
-    }
-
-    .redeem-btn:not(:disabled):active {
-        transform: translateY(1px) scale(0.98);
-    }
-
-    .redeem-btn:disabled {
-        background: rgba(74, 42, 16, 0.18);
-        color: #5e3e22;
-        border-color: rgba(74, 42, 16, 0.35);
-        box-shadow: none;
-        cursor: not-allowed;
-    }
-
-    .redeem-btn.btn-negative:disabled {
-        background: rgba(139, 29, 24, 0.14);
-        color: #7a120d;
-        border: 1.5px solid rgba(139, 29, 24, 0.45);
-    }
-
-    .claim-feedback {
-        margin: 0.5rem 0 0;
-        padding: 0.65rem 0.85rem;
-        background: rgba(29, 78, 53, 0.14);
-        border: 1.5px solid rgba(29, 78, 53, 0.5);
-        border-radius: 6px;
-        color: #163d29;
-        text-align: center;
-        font-family: 'IM Fell English', Georgia, serif;
-        font-size: 0.95rem;
-    }
-
-    .claim-feedback.error {
-        background: rgba(139, 29, 24, 0.14);
-        border-color: rgba(139, 29, 24, 0.5);
-        color: #6d1713;
-    }
-
-    .claim-feedback.processing {
-        background: rgba(168, 112, 20, 0.16);
-        border-color: rgba(130, 82, 12, 0.55);
-        color: #4a2a08;
-        animation: pulse 1.5s infinite ease-in-out;
-    }
-
-    @keyframes pulse {
-        0% { opacity: 0.65; }
-        50% { opacity: 1; }
-        100% { opacity: 0.65; }
     }
 </style>

@@ -1,5 +1,7 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
+    import '@fontsource/eb-garamond/400.css';
+import '@fontsource/eb-garamond/700.css';
 
     let {
         title,
@@ -38,7 +40,7 @@
         isolation: isolate;
         width: 100%;
         box-sizing: border-box;
-        font-family: 'IM Fell English', Georgia, serif;
+        font-family: 'EB Garamond', Georgia, serif;
         color: #2b1a0e;
         text-align: left;
         filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.75));

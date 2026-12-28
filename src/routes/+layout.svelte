@@ -4,9 +4,10 @@
     import { onMount, type Snippet } from "svelte";
     import type { LayoutData } from "./$types";
     import '@fontsource/pirata-one';
-    import '@fontsource/im-fell-english/400.css';
-    import '@fontsource/im-fell-english/400-italic.css';
-    import '@fontsource/cinzel/700.css';
+import '@fontsource/eb-garamond/400.css';
+import '@fontsource/eb-garamond/700.css';
+    import ShipPlank from "$lib/components/pirate/ShipPlank.svelte";
+    import { formatDoubloonRate, formatDoubloons } from "$lib/utils/format";
 
     const coinFilterPresets = [
     { id: 1, dimpleFreq: '0.045 0.058', dimpleSeed: 14, grainFreq: '0.16 0.18', grainSeed: 29, rimSpec: 0.92, fieldSpec: 0.44, shadeOpacity: 0.58, edgeFreq: '0.05',  edgeSeed: 19,  rimScale: 2.4, fieldScale: 1.9 },
@@ -40,6 +41,22 @@
 <!-- Hidden SVG filters: 3 parchment presets + 4 coin rim/field presets -->
 <svg width="0" height="0" style="position: absolute; pointer-events: none;" aria-hidden="true">
     <defs>
+    <filter id="torn-parchment-sm" x="-10%" y="-20%" width="120%" height="140%">
+            <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.06"
+                numOctaves="3"
+                seed="11"
+                result="noise"
+            />
+            <feDisplacementMap
+                in="SourceGraphic"
+                in2="noise"
+                scale="5"
+                xChannelSelector="R"
+                yChannelSelector="G"
+            />
+        </filter>
         {#each [
             { id: 'torn-parchment-1', seed: 7 },
             { id: 'torn-parchment-2', seed: 19 },
@@ -120,76 +137,143 @@
                 <feDisplacementMap in="clipped" in2="edgeWarp" scale={c.fieldScale} xChannelSelector="R" yChannelSelector="G" />
             </filter>
         {/each}
+        <filter id="ship-plank" x="-1%" y="-6%" width="102%" height="112%" color-interpolation-filters="sRGB">
+    <!-- 1. Long horizontal oak fibers -->
+    <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.006 0.16"
+        numOctaves="4"
+        seed="12"
+        result="grainRaw"
+    />
+    <feColorMatrix
+        in="grainRaw"
+        type="matrix"
+        values="0.52 0 0 0 0.50
+                0.48 0 0 0 0.44
+                0.44 0 0 0 0.36
+                0    0 0 0 1"
+        result="grainTint"
+    />
+    <feBlend in="SourceGraphic" in2="grainTint" mode="multiply" result="grained" />
+
+    <!-- 2. Top-down grazing light across the grain ridges -->
+    <feDiffuseLighting
+        in="grainRaw"
+        surfaceScale="1.6"
+        diffuseConstant="1.05"
+        lighting-color="#d8c3a3"
+        result="grainLight"
+    >
+        <feDistantLight azimuth="270" elevation="58" />
+    </feDiffuseLighting>
+    <feBlend in="grained" in2="grainLight" mode="multiply" result="litWood" />
+
+    <!-- 3. Clip strictly to plank shape BEFORE warping (prevents tan bleed above board) -->
+    <feComposite in="litWood" in2="SourceAlpha" operator="in" result="clippedWood" />
+
+    <!-- 4. Subtle hand-hewn edge & fiber warp -->
+    <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.012 0.05"
+        numOctaves="2"
+        seed="5"
+        result="warp"
+    />
+    <feDisplacementMap
+        in="clippedWood"
+        in2="warp"
+        scale="3.2"
+        xChannelSelector="R"
+        yChannelSelector="G"
+    />
+</filter>
     </defs>
 </svg>
 
 <div class="app-container">
-    <header class="top-navbar">
-        <div class="nav-left">
-            <a href="/" class="logo-section">
-                <span class="logo-icon">🌕</span>
-                <span class="logo-text">doubloon.in</span>
-            </a>
-
-            <!-- ✨ New Game Navigation Switcher -->
-            <nav class="game-switcher desktop-only">
-                <a 
-                    href="/lol" 
-                    class="nav-tab" 
-                    class:active={$page.url.pathname.startsWith('/lol')}
-                >
-                    LoL Market
-                </a>
-                <a 
-                    href="/eve" 
-                    class="nav-tab" 
-                    class:active={$page.url.pathname.startsWith('/eve')}
-                >
-                    EVE Warzone
-                </a>
-            </nav>
-        </div>
-
-        {#if session && wallet}
-            <div class="stats-grid">
-                <div class="stat-card desktop-only">
-                    <span class="stat-label">Liquid Stack</span>
-                    <span class="stat-value text-gold">
-                        {wallet.balance.toLocaleString()} <span class="currency-ticker">doubs</span>
-                    </span>
-                </div>
-
-                <div class="stat-card desktop-only">
-    <span class="stat-label">Daily Yield</span>
-    <span
-        class="stat-value"
-        class:text-green={roundedDailyIncome > 0}
-        class:text-red={roundedDailyIncome < 0}
-        class:text-neutral={roundedDailyIncome === 0}
-    >
-        {roundedDailyIncome > 0 ? "+" : ""}{roundedDailyIncome.toLocaleString("en-US")}
-        <span class="currency-ticker">doubs/day</span>
-    </span>
-</div>
-            </div>
-
-            <div class="profile-section">
-                {#if session.user.is_anonymous}
-                    <a href="/me" class="badge guest-badge">Guest Account</a>
-                {:else}
-                    <a href="/me" class="badge user-badge">Trader</a>
-                {/if}
-            </div>
-        {:else}
-            <div class="profile-section">
-                <a href="/login" class="badge login-badge">Login</a>
-            </div>
-        {/if}
-    </header>
-
     <main class="main-content">
         {@render children()}
     </main>
+
+    <ShipPlank
+        as="footer"
+        position="fixed-bottom"
+        edge="top"
+        maxWidth="100%"
+        minHeight="76px"
+        ariaLabel="Main navigation"
+    >
+        <div class="top-navbar">
+            <div class="nav-left">
+                <a href="/" class="logo-section">
+                    <span class="logo-icon">🌕</span>
+                    <span class="logo-text">doubloon.in</span>
+                </a>
+
+                <nav class="game-switcher desktop-only">
+                    <a
+                        href="/lol"
+                        class="nav-tab"
+                        class:active={$page.url.pathname.startsWith('/lol')}
+                    >
+                        League of Legends
+                    </a>
+                    <a
+                        href="/eve"
+                        class="nav-tab"
+                        class:active={$page.url.pathname.startsWith('/eve')}
+                    >
+                        EVE Online
+                    </a>
+                </nav>
+            </div>
+
+            {#if session && wallet}
+    <div class="stats-grid">
+        <div class="stat-card desktop-only">
+            <span class="stat-label">Liquid Stack</span>
+            <span class="stat-value text-gold">
+                {formatDoubloons(wallet.balance, 0)} <span class="currency-ticker">doubs</span>
+            </span>
+        </div>
+
+        <div class="stat-card desktop-only">
+            <span class="stat-label">Daily Yield</span>
+            <span
+                class="stat-value"
+                class:text-green={roundedDailyIncome > 0}
+                class:text-red={roundedDailyIncome < 0}
+                class:text-neutral={roundedDailyIncome === 0}
+            >
+                {formatDoubloonRate(roundedDailyIncome, 0)}
+                <span class="currency-ticker">doubs/day</span>
+            </span>
+        </div>
+    </div>
+{/if}
+
+            <div class="profile-section">
+                <a
+                    href="/leaderboard"
+                    class="badge leaderboard-badge"
+                    class:active={$page.url.pathname.startsWith('/leaderboard')}
+                >
+                    Leaderboard
+                </a>
+
+                {#if session && wallet}
+                    {#if session.user.is_anonymous}
+                        <a href="/me" class="badge guest-badge">Guest Account</a>
+                    {:else}
+                        <a href="/me" class="badge user-badge">Trader</a>
+                    {/if}
+                {:else}
+                    <a href="/login" class="badge login-badge">Login</a>
+                {/if}
+            </div>
+        </div>
+    </ShipPlank>
 </div>
 
 <style>
@@ -201,9 +285,9 @@
     }
 
     :global(:root) {
-    --font-pirate-display: 'Pirata One', Georgia, serif;
-    --font-pirate-body: 'IM Fell English', Georgia, serif;
-}
+        --font-pirate-display: 'Pirata One', Georgia, serif;
+        --font-pirate-body: 'EB Garamond', Georgia, serif;
+    }
 
     .app-container {
         display: flex;
@@ -215,61 +299,113 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 0.75rem 1.5rem;
-        background: rgba(22, 27, 34, 0.8);
-        backdrop-filter: blur(12px);
-        border-bottom: 1px solid #30363d;
-        position: sticky;
-        top: 0;
-        z-index: 100;
+        width: 100%;
+        gap: 1rem;
     }
 
     .nav-left {
         display: flex;
         align-items: center;
-        gap: 2rem;
+        gap: 1.75rem;
     }
 
     .logo-section {
         display: flex;
         align-items: center;
         gap: 0.5rem;
+        font-family: 'EB Garamond', Georgia, serif;
         font-weight: 700;
-        font-size: 1.15rem;
+        font-size: 1.3rem;
+        letter-spacing: 0.04em;
         text-decoration: none;
-        color: inherit;
+        color: #f8ead2;
+        text-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
     }
 
-    /* ✨ Game Switcher Styles */
     .game-switcher {
         display: flex;
-        gap: 0.5rem;
-        background: rgba(10, 10, 15, 0.6);
-        padding: 4px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.05);
+        align-items: center;
+        gap: 0.65rem;
     }
 
-    .nav-tab {
+    .profile-section {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+    }
+
+    /* Shared Torn Parchment Scrap Button */
+    .nav-tab,
+    .badge {
+        position: relative;
+        isolation: isolate;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.42rem 1rem;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.96rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
         text-decoration: none;
-        color: #8b949e;
-        font-size: 0.85rem;
-        font-weight: 600;
-        padding: 6px 14px;
-        border-radius: 6px;
-        transition: all 0.2s ease;
-        border: 1px solid transparent;
+        color: #2b180a;
+        cursor: pointer;
+        filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.7));
+        transition: transform 0.14s ease, filter 0.18s ease, color 0.18s ease;
     }
 
-    .nav-tab:hover {
-        color: #c9d1d9;
-        background: rgba(255, 255, 255, 0.05);
+    .nav-tab::before,
+    .badge::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: 2px;
+        background:
+            radial-gradient(ellipse at 28% 25%, rgba(248, 234, 206, 0.75) 0%, transparent 55%),
+            radial-gradient(circle at 82% 78%, rgba(112, 62, 20, 0.45) 0%, transparent 45%),
+            #cfa972;
+        box-shadow:
+            inset 0 0 12px rgba(78, 38, 11, 0.65),
+            inset 0 0 4px rgba(42, 18, 4, 0.6);
+        filter: url(#torn-parchment-sm);
+        transition: background 0.18s ease, box-shadow 0.18s ease;
     }
 
-    .nav-tab.active {
-        color: #d4af37;
-        background: rgba(212, 175, 55, 0.1);
-        border: 1px solid rgba(212, 175, 55, 0.2);
+    .nav-tab:hover,
+    .badge:hover {
+        transform: translateY(-1px);
+        filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.8)) brightness(1.06);
+    }
+
+    .nav-tab:active,
+    .badge:active {
+        transform: translateY(1px) scale(0.98);
+    }
+
+    /* Brighter parchment for the currently active route */
+    .nav-tab.active::before,
+    .leaderboard-badge.active::before {
+        background:
+            radial-gradient(ellipse at 30% 25%, rgba(255, 245, 224, 0.9) 0%, transparent 60%),
+            radial-gradient(circle at 82% 78%, rgba(140, 82, 24, 0.35) 0%, transparent 45%),
+            #e4c794;
+        box-shadow:
+            inset 0 0 10px rgba(120, 68, 16, 0.5),
+            inset 0 0 0 1.5px rgba(160, 112, 24, 0.55);
+    }
+
+    /* Ink color accents for account states */
+    .user-badge {
+        color: #16442c;
+    }
+
+    .guest-badge {
+        color: #7a3e06;
+    }
+
+    .login-badge {
+        color: #6d1713;
     }
 
     .stats-grid {
@@ -282,17 +418,19 @@
         display: flex;
         flex-direction: column;
         align-items: center;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
     }
 
     .stat-label {
-        font-size: 0.7rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #8b949e;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #d6be96;
     }
 
     .stat-value {
-        font-size: 1.1rem;
+        font-size: 1.08rem;
         font-weight: 600;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -300,53 +438,17 @@
     .currency-ticker {
         font-size: 0.75rem;
         font-weight: 400;
-        opacity: 0.7;
+        opacity: 0.8;
     }
 
     .text-gold { color: #ffd700; }
-    .text-green { color: #39d353; }
-    .text-red { color: #ff7b72; } 
-    .text-neutral { color: #c9d1d9; }
-
-    .badge {
-        font-size: 0.75rem;
-        padding: 0.35rem 0.75rem;
-        border-radius: 12px;
-        font-weight: 500;
-        text-decoration: none;
-        cursor: pointer;
-    }
-
-    .guest-badge {
-        background: rgba(240, 140, 0, 0.15);
-        color: #f08c00;
-        border: 1px solid rgba(240, 140, 0, 0.3);
-    }
-
-    .user-badge {
-        background: rgba(57, 211, 83, 0.15);
-        color: #39d353;
-        border: 1px solid rgba(57, 211, 83, 0.3);
-    }
-
-    .login-badge {
-        background: rgba(212, 175, 55, 0.15);
-        color: #d4af37;
-        border: 1px solid rgba(212, 175, 55, 0.3);
-        transition: background 0.2s ease, transform 0.1s ease;
-    }
-
-    .login-badge:hover {
-        background: rgba(212, 175, 55, 0.25);
-    }
-    
-    .login-badge:active {
-        transform: scale(0.98);
-    }
+    .text-green { color: #4ade80; }
+    .text-red { color: #fca5a5; }
+    .text-neutral { color: #f8ead2; }
 
     .main-content {
         flex: 1;
-        padding: 1.5rem;
+        padding: 1.5rem 1.5rem 6.5rem;
     }
 
     @media (max-width: 900px) {
