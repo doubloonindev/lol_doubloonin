@@ -4,6 +4,7 @@
     export type PirateButtonVariant =
         | "primary"
         | "danger"
+        | "warning"
         | "processing"
         | "success"
         | "error"
@@ -168,6 +169,14 @@
         background: rgba(74, 42, 16, 0.12);
         color: #6b4c30;
         border: 1.5px dashed rgba(74, 42, 16, 0.4);
+        box-shadow: none;
+    }
+
+    .variant-warning,
+    .variant-warning:disabled {
+        background: rgba(180, 114, 16, 0.16);
+        color: #6b3d04;
+        border: 1.5px solid rgba(150, 92, 12, 0.55);
         box-shadow: none;
     }
 

@@ -15,8 +15,13 @@
 
 <div class="profile-container">
     <Parchment padding="sm" variant={1} class="section-parchment">
-        <ProfileHeader email={profile.email || "Guest Captain"} />
-    </Parchment>
+    <ProfileHeader
+        displayName={profile.displayName}
+        avatarUrl={profile.avatarUrl}
+        email={profile.email}
+        isAnonymous={profile.isAnonymous}
+    />
+</Parchment>
 
     <FinancialOverview
         bind:netWorth={data.profile.netWorth}

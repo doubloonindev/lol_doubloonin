@@ -22,6 +22,8 @@
 
     let isClaimingStreak = $state(false);
     let streakMessage = $state("");
+    let streakFeedbackType = $state<"success" | "error" | "warning" | null>(null);
+    let needsTradeToday = $state(false);
 
     // Local optimistic values so we don't mutate the incoming engagement prop directly
     let optimisticStreak = $state<number | null>(null);
@@ -36,6 +38,7 @@
         void hasTradedToday;
         optimisticStreak = null;
         optimisticLastActionDate = null;
+        needsTradeToday = false;
         syncedUtcDay = new Date().toISOString().split("T")[0];
     });
 
@@ -52,7 +55,9 @@
     let currentUtcDay = $derived(new Date(nowMs).toISOString().split("T")[0]);
 
     // If UTC midnight passes while the page is open, yesterday's trade no longer counts for today
-    let effectiveHasTradedToday = $derived(hasTradedToday && currentUtcDay === syncedUtcDay);
+    let effectiveHasTradedToday = $derived(
+        hasTradedToday && currentUtcDay === syncedUtcDay && !needsTradeToday
+    );
 
     let streakStatus = $derived.by(() => {
         if (!activeLastActionDate) return "BROKEN";
@@ -71,6 +76,9 @@
     });
 
     let displayStreak = $derived(streakStatus === "BROKEN" ? 0 : activeStreak);
+    let isClaimLocked = $derived(
+        !effectiveHasTradedToday || needsTradeToday || streakStatus === "CLAIMED"
+    );
 
     let resetCountdown = $derived.by(() => {
         const now = new Date(nowMs);
@@ -109,8 +117,14 @@
             method="POST"
             {action}
             class="card-form"
-            use:enhance={() => {
+            use:enhance={({ cancel }) => {
+                if (isClaimLocked) {
+                    cancel();
+                    return;
+                }
+
                 isClaimingStreak = true;
+                streakFeedbackType = null;
                 streakMessage = "⏳ Claiming bonus...";
 
                 return async ({ result, update }) => {
@@ -136,11 +150,24 @@
                             optimisticLastActionDate = new Date().toISOString();
                         }
 
+                        needsTradeToday = false;
+                        streakFeedbackType = "success";
                         streakMessage = `✅ Claimed ${data?.bonusAmount} doubs bonus!`;
                     } else if (result.type === "failure") {
                         const data = result.data as { error?: string } | undefined;
-                        streakMessage = `❌ Failed: ${data?.error || "Unknown Error"}`;
+                        const errText = data?.error || "Unknown Error";
+                        const requiresTrade = /at least one trade today|trade today/i.test(errText);
+
+                        if (requiresTrade) {
+                            needsTradeToday = true;
+                            streakFeedbackType = "warning";
+                            streakMessage = "⚠️ Make at least one trade today to unlock your streak bonus.";
+                        } else {
+                            streakFeedbackType = "error";
+                            streakMessage = `❌ Failed: ${errText}`;
+                        }
                     } else {
+                        streakFeedbackType = "error";
                         streakMessage = "❌ Network error occurred.";
                     }
 
@@ -149,32 +176,37 @@
             }}
         >
             <PirateButton
-    variant={isClaimingStreak
-        ? "processing"
-        : !effectiveHasTradedToday || streakStatus === "CLAIMED"
-          ? "locked"
-          : "primary"}
-    disabled={!effectiveHasTradedToday || streakStatus === "CLAIMED" || isClaimingStreak}
-    subtext={!isClaimingStreak && streakStatus === "CLAIMED"
-        ? `Next claim in ${resetCountdown}`
-        : undefined}
->
-    {#if isClaimingStreak}
-        Settling...
-    {:else if streakStatus === "CLAIMED"}
-        Secured Today
-    {:else if !effectiveHasTradedToday}
-        Trade to Unlock
-    {:else}
-        Claim Bonus
-    {/if}
-</PirateButton>
+                variant={isClaimingStreak
+                    ? "processing"
+                    : streakStatus === "CLAIMED"
+                      ? "locked"
+                      : !effectiveHasTradedToday || needsTradeToday
+                        ? "warning"
+                        : "primary"}
+                disabled={isClaimLocked || isClaimingStreak}
+                subtext={!isClaimingStreak && streakStatus === "CLAIMED"
+                    ? `Next claim in ${resetCountdown}`
+                    : !isClaimingStreak && (!effectiveHasTradedToday || needsTradeToday)
+                      ? "Make 1 trade today to claim"
+                      : undefined}
+            >
+                {#if isClaimingStreak}
+                    Settling...
+                {:else if streakStatus === "CLAIMED"}
+                    Secured Today
+                {:else if !effectiveHasTradedToday || needsTradeToday}
+                    Make a Trade to Claim
+                {:else}
+                    Claim Bonus
+                {/if}
+            </PirateButton>
         </form>
 
         {#if streakMessage}
             <p
                 class="claim-feedback"
-                class:error={streakMessage.includes("❌")}
+                class:error={streakFeedbackType === "error"}
+                class:warning={streakFeedbackType === "warning"}
                 class:processing={isClaimingStreak}
             >
                 {streakMessage}
@@ -239,6 +271,12 @@
         background: rgba(139, 29, 24, 0.14);
         border-color: rgba(139, 29, 24, 0.5);
         color: #6d1713;
+    }
+
+    .claim-feedback.warning {
+        background: rgba(180, 114, 16, 0.16);
+        border-color: rgba(150, 92, 12, 0.55);
+        color: #6b3d04;
     }
 
     .claim-feedback.processing {

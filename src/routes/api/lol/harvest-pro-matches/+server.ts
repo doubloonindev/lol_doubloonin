@@ -147,7 +147,6 @@ export async function GET({ request, url }: RequestEvent) {
         return json({ error: 'Missing Supabase environment variables' }, { status: 500 });
     }
 
-    // Create an isolated, stateless client for this cron execution
     const supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_KEY, {
         auth: {
             persistSession: false,
@@ -181,28 +180,13 @@ export async function GET({ request, url }: RequestEvent) {
         const authCookie = await authenticateFandom();
         const fetchStats = await fetchTournamentMatches(supabase, targetTournament, authCookie);
 
-        const now = new Date();
-        const nowMs = now.getTime();
-        const threeDaysAgoMs = nowMs - 3 * 24 * 60 * 60 * 1000;
-
-        console.log(`📊 Recalculating live delta for: ${new Date(threeDaysAgoMs).toISOString()} to ${now.toISOString()}`);
-
-        const { error: rpcError } = await supabase
-            .schema('lol')
-            .rpc('calculate_market_prices', {
-                start_ms: threeDaysAgoMs,
-                end_ms: nowMs
-            });
-
-        if (rpcError) throw rpcError;
-        console.log('📈 Champion market scores successfully updated!');
-        console.log(`\n🎉 Clock segment cycle complete for: ${targetTournament}!`);
+        console.log(`\n🎉 Pro match harvest complete for: ${targetTournament}!`);
 
         const executionTimeMs = Math.round(performance.now() - startTime);
 
         await sendDiscordAlert({
             channel: 'lol',
-            title: fetchStats.unique > 0 ? '🏆 Pro Matches Synced & Market Updated' : '💤 No New Pro Matches Found',
+            title: fetchStats.unique > 0 ? '🏆 Pro Matches Synced' : '💤 No New Pro Matches Found',
             color: fetchStats.unique > 0 ? DISCORD_COLORS.SUCCESS : DISCORD_COLORS.NEUTRAL,
             fields: [
                 { name: 'Tournament', value: targetTournament, inline: false },
@@ -214,7 +198,7 @@ export async function GET({ request, url }: RequestEvent) {
 
         return json({
             success: true,
-            message: `Interval sequence completed successfully for active tournament: ${targetTournament}.`,
+            message: `Pro match harvest completed for active tournament: ${targetTournament}.`,
             stats: fetchStats,
             executionTimeMs
         });

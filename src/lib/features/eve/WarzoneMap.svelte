@@ -81,19 +81,6 @@
         </defs>
     </svg>
 
-    <div class="max-w-7xl mx-auto px-6 relative z-10 mb-8 text-center">
-        <h2
-            class="pirate-heading text-4xl sm:text-6xl text-[#e0cfa1] mb-4 tracking-wide drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]"
-        >
-            Live Warzone Control
-        </h2>
-        <p class="text-[#b39e72] max-w-2xl mx-auto text-lg font-serif">
-            Territory size reflects warzone control share, displaying live daily Doubloon yield
-            per share. Pirate insurgencies anchor to their primary victim and slide toward
-            secondary targets.
-        </p>
-    </div>
-
     <div class="warzone-split">
         <WarzoneHalf layout={layouts.left} {now} />
         <WarzoneHalf layout={layouts.right} {now} />

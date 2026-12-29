@@ -27,50 +27,54 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
 
     const userId = user.id;
 
-    // 1. Fetch wallet, streaks, holdings (active + unclaimed sold-out), transactions, and unclaimed escrow receipts
-    const [walletRes, engagementRes, holdingsRes, transactionsRes, unclaimedEscrowRes] =
-        await Promise.all([
-            supabase.from('user_wallets').select('balance, pending_payout').eq('id', userId).single(),
+    // Inside load(), update the Promise.all:
+const [walletRes, engagementRes, holdingsRes, transactionsRes, unclaimedEscrowRes, userProfileRes] =
+    await Promise.all([
+        supabase.from('user_wallets').select('balance, pending_payout').eq('id', userId).single(),
 
-            supabase
-                .from('user_engagement')
-                .select('current_streak, last_action_date')
-                .eq('user_id', userId)
-                .single(),
+        supabase
+            .from('user_engagement')
+            .select('current_streak, last_action_date')
+            .eq('user_id', userId)
+            .single(),
 
-            supabase
-                .from('user_holdings')
-                .select('*')
-                .eq('user_id', userId),
+        supabase.from('user_holdings').select('*').eq('user_id', userId),
 
-            supabase
-                .from('user_transactions')
-                .select('*')
-                .eq('user_id', userId)
-                .order('created_at', { ascending: false })
-                .limit(50),
+        supabase
+            .from('user_transactions')
+            .select('*')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(50),
 
-            supabase
-                .schema('eve')
-                .from('user_escrow_payouts')
-                .select(`
-                    id,
-                    campaign_id,
-                    faction_id,
-                    shares_held,
-                    dbln_per_share,
-                    total_dbln,
-                    remaining_dbln,
-                    created_at,
-                    campaign:campaign_escrows (
-                        fob_system_name
-                    )
-                `)
-                .eq('user_id', userId)
-                .is('claimed_at', null)
-                .order('created_at', { ascending: false })
-        ]);
+        supabase
+            .schema('eve')
+            .from('user_escrow_payouts')
+            .select(`
+                id,
+                campaign_id,
+                faction_id,
+                shares_held,
+                dbln_per_share,
+                total_dbln,
+                remaining_dbln,
+                created_at,
+                campaign:campaign_escrows (
+                    fob_system_name
+                )
+            `)
+            .eq('user_id', userId)
+            .is('claimed_at', null)
+            .order('created_at', { ascending: false }),
 
+        supabase
+            .from('user_profiles')
+            .select('display_name, avatar_url')
+            .eq('user_id', userId)
+            .single()
+    ]);
+
+const userProfile = userProfileRes.data;
     const wallet = walletRes.data;
     const engagement = engagementRes.data || { current_streak: 0, last_action_date: null };
     const holdings = holdingsRes.data ?? [];
@@ -252,21 +256,24 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
     const actualBalance = Number(wallet?.balance || 0);
 
     return {
-        profile: {
-            email: user.email,
-            balance: actualBalance,
-            portfolioValue: totalPortfolioValue,
-            netWorth: actualBalance + totalPortfolioValue,
-            dailyYield,
-            pendingPayout: totalPendingPayout,
-            portfolio,
-            transactions
-        },
-        engagement,
-        hasTradedToday,
-        chestContributors,
-        ownedCategories: Array.from(ownedCategorySet)
-    };
+    profile: {
+        email: user.email,
+        isAnonymous: user.is_anonymous ?? false,
+        displayName: userProfile?.display_name ?? (user.is_anonymous ? 'Guest Captain' : user.email?.split('@')[0] ?? 'Captain'),
+        avatarUrl: userProfile?.avatar_url ?? null,
+        balance: actualBalance,
+        portfolioValue: totalPortfolioValue,
+        netWorth: actualBalance + totalPortfolioValue,
+        dailyYield,
+        pendingPayout: totalPendingPayout,
+        portfolio,
+        transactions
+    },
+    engagement,
+    hasTradedToday,
+    chestContributors,
+    ownedCategories: Array.from(ownedCategorySet)
+};
 };
 
 export const actions: Actions = {
@@ -287,6 +294,59 @@ export const actions: Actions = {
             newBalance: result.new_balance
         };
     },
+
+    updateProfile: async ({ request, locals: { supabase } }) => {
+    const {
+        data: { user }
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+        return fail(401, { error: 'You must be logged in to update your profile.' });
+    }
+
+    const formData = await request.formData();
+    const rawName = String(formData.get('display_name') ?? '').trim();
+    const rawAvatar = String(formData.get('avatar_url') ?? '').trim();
+
+    if (rawName.length < 2 || rawName.length > 24) {
+        return fail(400, { error: 'Display name must be between 2 and 24 characters.' });
+    }
+
+    let avatarUrl: string | null = null;
+    if (rawAvatar.length > 0) {
+        try {
+            const parsed = new URL(rawAvatar);
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+                return fail(400, { error: 'Avatar URL must start with https:// or http://.' });
+            }
+            avatarUrl = parsed.toString();
+        } catch {
+            return fail(400, { error: 'Please enter a valid image URL.' });
+        }
+    }
+
+    const { error: updateError } = await supabase
+        .from('user_profiles')
+        .update({
+            display_name: rawName,
+            avatar_url: avatarUrl
+        })
+        .eq('user_id', user.id);
+
+    if (updateError) {
+        if (updateError.code === '23505') {
+            return fail(400, { error: 'That display name is already claimed by another captain.' });
+        }
+        console.error('Profile Update Error:', updateError);
+        return fail(400, { error: updateError.message || 'Failed to update profile.' });
+    }
+
+    return {
+        success: true,
+        displayName: rawName,
+        avatarUrl
+    };
+},
 
     claimStreak: async ({ locals: { supabase } }) => {
         const { data: response, error: dbError } = await supabase.rpc('claim_streak_bonus');

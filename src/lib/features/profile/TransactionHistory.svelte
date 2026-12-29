@@ -4,9 +4,13 @@
     import AssetIcon from "$lib/components/market/AssetIcon.svelte";
     import { getAssetHref } from "$lib/utils/assets";
 
+    const PAGE_SIZE = 10;
+
     let { transactions = [] }: { transactions: any[] } = $props();
 
     let activeTab = $state("ALL");
+    let visibleCount = $state(PAGE_SIZE);
+    let sentinel = $state<HTMLDivElement | null>(null);
 
     let filteredTransactions = $derived(
         activeTab === "ALL"
@@ -19,6 +23,37 @@
                   )
                 : transactions.filter((tx) => tx.transaction_type === activeTab)
     );
+
+    let visibleTransactions = $derived(filteredTransactions.slice(0, visibleCount));
+    let hasMore = $derived(visibleCount < filteredTransactions.length);
+
+    // Reset visible batch when switching tabs or receiving a new transactions list
+    $effect(() => {
+        void activeTab;
+        void transactions;
+        visibleCount = PAGE_SIZE;
+    });
+
+    // Auto-load next batch as the user scrolls near the bottom
+    $effect(() => {
+        if (!sentinel || !hasMore) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    loadMore();
+                }
+            },
+            { rootMargin: "200px 0px" }
+        );
+
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    });
+
+    function loadMore() {
+        visibleCount = Math.min(visibleCount + PAGE_SIZE, filteredTransactions.length);
+    }
 
     const formatDate = (dateString: string) => {
         const d = new Date(dateString);
@@ -114,7 +149,7 @@
             </div>
         {:else}
             <div class="transaction-list">
-                {#each filteredTransactions as tx, i (tx.id ?? `${tx.created_at}-${i}`)}
+                {#each visibleTransactions as tx, i (tx.id ?? `${tx.created_at}-${i}`)}
                     {@const href = getTransactionHref(tx)}
                     {@const trade = isTrade(tx)}
                     {@const isBuy = tx.transaction_type === "BUY"}
@@ -181,6 +216,18 @@
                     </div>
                 {/each}
             </div>
+
+            {#if hasMore}
+                <div class="load-more-sentinel" bind:this={sentinel}>
+                    <button type="button" class="load-more-btn" onclick={loadMore}>
+                        Load More ({visibleTransactions.length} of {filteredTransactions.length})
+                    </button>
+                </div>
+            {:else if filteredTransactions.length > PAGE_SIZE}
+                <p class="list-footer">
+                    Showing all {filteredTransactions.length} records
+                </p>
+            {/if}
         {/if}
     </Parchment>
 </section>
@@ -386,6 +433,41 @@
         font-style: italic;
         font-size: 0.8rem;
         color: #bfa57a;
+    }
+
+    .load-more-sentinel {
+        display: flex;
+        justify-content: center;
+        padding-top: 1rem;
+    }
+
+    .load-more-btn {
+        padding: 0.45rem 1.1rem;
+        font-family: var(--font-cinzel);
+        font-size: 0.82rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #3a2210;
+        background: rgba(36, 19, 7, 0.12);
+        border: 1.5px solid rgba(36, 19, 7, 0.4);
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .load-more-btn:hover {
+        background: rgba(36, 19, 7, 0.22);
+        color: #1c0e04;
+    }
+
+    .list-footer {
+        margin: 0.9rem 0 0;
+        text-align: center;
+        font-family: var(--font-body);
+        font-style: italic;
+        font-size: 0.9rem;
+        color: #543218;
     }
 
     @media (max-width: 640px) {
