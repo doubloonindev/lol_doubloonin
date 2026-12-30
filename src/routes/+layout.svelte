@@ -1,6 +1,6 @@
 <script lang="ts">
     import { invalidate } from "$app/navigation";
-    import { page } from "$app/stores";
+    //import { page } from "$app/stores";
     import { onMount, type Snippet } from "svelte";
     import type { LayoutData } from "./$types";
     import '@fontsource/pirata-one';
@@ -8,6 +8,31 @@ import '@fontsource/eb-garamond/400.css';
 import '@fontsource/eb-garamond/700.css';
     import ShipPlank from "$lib/components/pirate/ShipPlank.svelte";
     import { formatDoubloonRate, formatDoubloons } from "$lib/utils/format";
+    import { page } from '$app/state';
+
+    const SITE_NAME = 'doubloon.in';
+
+    const ROUTE_TITLES: Record<string, string> = {
+        '/': 'Market',
+        '/lol': 'League of Legends',
+        '/eve': 'EVE Online Faction Warfare',
+        '/leaderboard': 'Leaderboard',
+        '/me': "Captain's Ledger",
+        '/login': 'Login'
+    };
+
+    let pageTitle = $derived.by(() => {
+        // 1. Dynamic page override (returned from +page.server.ts or +page.ts)
+        const customTitle = page.data?.title as string | undefined;
+        if (customTitle) return `${customTitle} | ${SITE_NAME}`;
+
+        // 2. Static route match
+        const staticTitle = ROUTE_TITLES[page.url.pathname];
+        if (staticTitle) return `${staticTitle} | ${SITE_NAME}`;
+
+        // 3. Fallback
+        return SITE_NAME;
+    });
 
     const coinFilterPresets = [
     { id: 1, dimpleFreq: '0.045 0.058', dimpleSeed: 14, grainFreq: '0.16 0.18', grainSeed: 29, rimSpec: 0.92, fieldSpec: 0.44, shadeOpacity: 0.58, edgeFreq: '0.05',  edgeSeed: 19,  rimScale: 2.4, fieldScale: 1.9 },
@@ -37,6 +62,10 @@ import '@fontsource/eb-garamond/700.css';
         return () => subscription.unsubscribe();
     });
 </script>
+
+<svelte:head>
+    <title>{pageTitle}</title>
+</svelte:head>
 
 <!-- Hidden SVG filters: 3 parchment presets + 4 coin rim/field presets -->
 <svg width="0" height="0" style="position: absolute; pointer-events: none;" aria-hidden="true">
@@ -212,20 +241,20 @@ import '@fontsource/eb-garamond/700.css';
                 </a>
 
                 <nav class="game-switcher desktop-only">
-                    <a
-                        href="/lol"
-                        class="nav-tab"
-                        class:active={$page.url.pathname.startsWith('/lol')}
-                    >
-                        League of Legends
-                    </a>
-                    <a
-                        href="/eve"
-                        class="nav-tab"
-                        class:active={$page.url.pathname.startsWith('/eve')}
-                    >
-                        EVE Online
-                    </a>
+                   <a
+    href="/lol"
+    class="nav-tab"
+    class:active={page.url.pathname.startsWith('/lol')}
+>
+    League of Legends
+</a>
+<a
+    href="/eve"
+    class="nav-tab"
+    class:active={page.url.pathname.startsWith('/eve')}
+>
+    EVE Online
+</a>
                 </nav>
             </div>
 
@@ -255,12 +284,12 @@ import '@fontsource/eb-garamond/700.css';
 
             <div class="profile-section">
                 <a
-                    href="/leaderboard"
-                    class="badge leaderboard-badge"
-                    class:active={$page.url.pathname.startsWith('/leaderboard')}
-                >
-                    Leaderboard
-                </a>
+    href="/leaderboard"
+    class="badge leaderboard-badge"
+    class:active={page.url.pathname.startsWith('/leaderboard')}
+>
+    Leaderboard
+</a>
 
                 {#if session && wallet}
                     {#if session.user.is_anonymous}

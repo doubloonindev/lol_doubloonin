@@ -4,6 +4,8 @@
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
     import FactionHeader from '$lib/features/eve/details/FactionHeader.svelte';
     import PirateCampaignHistory from '$lib/features/eve/details/PirateCampaignHistory.svelte';
+    import Doubloon from '$lib/components/pirate/Doubloon.svelte';
+    import { formatDoubloonRate } from '$lib/utils/format';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -37,17 +39,36 @@
     priceHistory={data.priceHistory}
     payoutHistory={data.payoutHistory}
     {form}
+    eyebrow={data.isPirate ? 'Pirate Insurgency' : 'Empire Faction'}
     backHref="/eve"
     backLabel="← Back to EVE Market"
     chartTitle="Faction Market History"
 >
-    {#snippet header()}
-        <FactionHeader
-            faction={data.faction}
-            payout={data.latestPayout}
-            stolenAmount={data.currentPayout?.stolen_amount}
-            escrowAmount={pirateEscrow}
-        />
+    {#snippet avatar()}
+        <div
+            class="crest-frame"
+            style:--faction-accent={data.faction.accentColor ?? '#7c4a03'}
+        >
+            <img
+                src={`https://images.evetech.net/corporations/${data.faction.id}/logo?size=256`}
+                alt={data.faction.name}
+                class="faction-logo"
+            />
+        </div>
+    {/snippet}
+
+    {#snippet headerExtra()}
+        {#if Number(data.currentPayout?.stolen_amount ?? 0) > 0}
+            <div class="negative-coin">
+                <Doubloon
+                    value={formatDoubloonRate(-Number(data.currentPayout?.stolen_amount), 0)}
+                    label="Pirate bleed / day"
+                    size="sm"
+                    surface="parchment"
+                    variant={3}
+                />
+            </div>
+        {/if}
     {/snippet}
 
     {#snippet belowTerminal()}

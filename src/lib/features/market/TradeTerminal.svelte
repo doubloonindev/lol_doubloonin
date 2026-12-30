@@ -3,6 +3,7 @@
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import PirateButton from "$lib/components/pirate/PirateButton.svelte";
+    import { formatDoubloonRate, formatDoubloons } from "$lib/utils/format";
     import type { GameId } from "$lib/types/market";
 
     let {
@@ -11,6 +12,9 @@
         price = $bindable(),
         userBalance = $bindable(),
         sharesOwned = $bindable(),
+        avgBuyPrice = $bindable<number | null>(null),
+        payout = null,
+        payoutLabel = "Daily Payout",
         isLoggedIn,
         form,
     }: {
@@ -19,6 +23,9 @@
         price: number;
         userBalance: number;
         sharesOwned: number;
+        avgBuyPrice?: number | null;
+        payout?: number | null;
+        payoutLabel?: string;
         isLoggedIn: boolean;
         form: any;
     } = $props();
@@ -28,6 +35,22 @@
     let tradeMessage = $state("");
 
     let messageTimer: ReturnType<typeof setTimeout>;
+
+    let normalizedPayout = $derived.by(() => {
+        if (payout == null) return null;
+        const num = Number(payout);
+        return Math.abs(num) < 0.005 ? 0 : num;
+    });
+
+    let formattedPayout = $derived(
+        normalizedPayout === null ? "—" : formatDoubloonRate(normalizedPayout, 0)
+    );
+
+    let isNegativePayout = $derived(normalizedPayout !== null && normalizedPayout < 0);
+
+    let showAvgPrice = $derived(
+        isLoggedIn && sharesOwned > 0 && avgBuyPrice != null && Number(avgBuyPrice) > 0
+    );
 
     $effect(() => {
         if (form && !isProcessing) {
@@ -40,6 +63,11 @@
                 price = form.newPrice;
                 userBalance = form.newBalance;
                 sharesOwned = form.newShares;
+                if (form.newShares === 0) {
+                    avgBuyPrice = null;
+                } else if (form.newAverageBuyPrice != null) {
+                    avgBuyPrice = Number(form.newAverageBuyPrice);
+                }
             }
 
             clearTimeout(messageTimer);
@@ -68,16 +96,45 @@
 
         <hr class="ink-divider" />
 
-        {#if isLoggedIn}
-            <div class="portfolio-status">
+        <div class="portfolio-status">
+            <div class="status-coin" class:negative-coin={isNegativePayout}>
                 <Doubloon
-                    value={sharesOwned}
-                    label="Shares Held"
+                    value={formattedPayout}
+                    label={payoutLabel}
                     size="sm"
                     surface="parchment"
+                    variant={2}
                 />
             </div>
-        {:else}
+
+            {#if isLoggedIn}
+                <div class="status-divider" aria-hidden="true"></div>
+                <div class="status-coin">
+                    <Doubloon
+                        value={sharesOwned}
+                        label="Shares Held"
+                        size="sm"
+                        surface="parchment"
+                        variant={1}
+                    />
+                </div>
+
+                {#if showAvgPrice}
+                    <div class="status-divider" aria-hidden="true"></div>
+                    <div class="status-coin">
+                        <Doubloon
+                            value={formatDoubloons(Number(avgBuyPrice), 0)}
+                            label="Avg Price Paid"
+                            size="sm"
+                            surface="parchment"
+                            variant={3}
+                        />
+                    </div>
+                {/if}
+            {/if}
+        </div>
+
+        {#if !isLoggedIn}
             <div class="login-warning">
                 You must be signed aboard to trade on the exchange.
             </div>
@@ -126,24 +183,24 @@
                     </div>
 
                     <div class="action-buttons">
-    <PirateButton
-        type="submit"
-        name="action_type"
-        value="buy"
-        variant={isProcessing && tradeMessage.includes("Buying") ? "processing" : "primary"}
-    >
-        {isProcessing && tradeMessage.includes("Buying") ? "Settling..." : "Buy"}
-    </PirateButton>
+                        <PirateButton
+                            type="submit"
+                            name="action_type"
+                            value="buy"
+                            variant={isProcessing && tradeMessage.includes("Buying") ? "processing" : "primary"}
+                        >
+                            {isProcessing && tradeMessage.includes("Buying") ? "Settling..." : "Buy"}
+                        </PirateButton>
 
-    <PirateButton
-        type="submit"
-        name="action_type"
-        value="sell"
-        variant={isProcessing && tradeMessage.includes("Selling") ? "processing" : "danger"}
-    >
-        {isProcessing && tradeMessage.includes("Selling") ? "Settling..." : "Sell"}
-    </PirateButton>
-</div>
+                        <PirateButton
+                            type="submit"
+                            name="action_type"
+                            value="sell"
+                            variant={isProcessing && tradeMessage.includes("Selling") ? "processing" : "danger"}
+                        >
+                            {isProcessing && tradeMessage.includes("Selling") ? "Settling..." : "Sell"}
+                        </PirateButton>
+                    </div>
                 </div>
             </form>
         </fieldset>
@@ -213,15 +270,31 @@
 
     .portfolio-status {
         display: flex;
-        justify-content: flex-start;
-        align-items: flex-start;
+        justify-content: space-evenly;
+        align-items: center;
         flex-wrap: wrap;
         gap: 1.25rem;
-        padding: 1rem 1.25rem;
+        padding: 0.9rem 1.25rem;
         margin-bottom: 1.5rem;
         background: rgba(74, 42, 16, 0.09);
         border: 1.5px dashed rgba(74, 42, 16, 0.45);
         border-radius: 6px;
+    }
+
+    .status-coin {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .status-divider {
+        width: 1.5px;
+        height: 44px;
+        background: rgba(74, 42, 16, 0.28);
+    }
+
+    .negative-coin :global(.emblem) {
+        color: #7a120d;
     }
 
     .trade-console :global(.doubloon) {
@@ -302,54 +375,6 @@
         flex: 2;
     }
 
-    button {
-        flex: 1;
-        padding: 0.85rem 1rem;
-        font-family: var(--font-display);
-        font-weight: 700;
-        font-size: 1.2rem;
-        letter-spacing: 0.04em;
-        border: 2px solid #2b180a;
-        border-radius: 6px;
-        cursor: pointer;
-        transition:
-            transform 0.12s ease,
-            filter 0.2s ease,
-            opacity 0.2s ease;
-    }
-
-    button:not(:disabled):hover {
-        filter: brightness(1.08);
-        transform: translateY(-1px);
-    }
-
-    button:not(:disabled):active {
-        transform: translateY(1px) scale(0.98);
-    }
-
-    fieldset:disabled button {
-        opacity: 0.5;
-        cursor: not-allowed;
-    }
-
-    .buy-btn {
-        background: linear-gradient(180deg, #2d6f4e 0%, #1d4e35 100%);
-        color: #f6ead2;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 240, 200, 0.25),
-            0 3px 0 #143624,
-            0 6px 12px rgba(36, 18, 5, 0.35);
-    }
-
-    .sell-btn {
-        background: linear-gradient(180deg, #9c2b24 0%, #731c17 100%);
-        color: #f6ead2;
-        box-shadow:
-            inset 0 1px 0 rgba(255, 220, 200, 0.22),
-            0 3px 0 #4a100c,
-            0 6px 12px rgba(36, 18, 5, 0.35);
-    }
-
     .trade-feedback {
         margin: 1.25rem 0 0;
         padding: 0.85rem 1rem;
@@ -386,6 +411,10 @@
         .terminal-header {
             flex-direction: column;
             align-items: flex-start;
+        }
+
+        .status-divider {
+            display: none;
         }
 
         .controls {

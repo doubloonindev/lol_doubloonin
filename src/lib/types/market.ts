@@ -1,17 +1,20 @@
 export type GameId = 'lol' | 'eve';
 
 export interface MarketAsset {
-    id: number | string;
+    id: string | number;
     game: GameId;
     name: string;
     splashUrl: string;
     price: number;
     accentColor?: string;
+    payout?: number | null;
+    payoutLabel?: string; // optional, useful if EVE pirates use "Stolen / share"
 }
 
 export interface UserFinance {
     balance: number;
     sharesOwned: number;
+    avgBuyPrice?: number | null;
     isLoggedIn: boolean;
 }
 

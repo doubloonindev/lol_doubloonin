@@ -32,7 +32,7 @@
                     fill="url(#{emp.fillId})"
                     stroke={emp.stroke}
                     stroke-width="8"
-                    class="transition-all duration-1000 main-faction"
+                    class="transition-all duration-1000 empire-faction"
                 />
             </a>
         {/each}
@@ -45,7 +45,7 @@
                 fill="url(#{pirate.fillId})"
                 stroke={pirate.stroke}
                 stroke-width="8"
-                class="transition-all duration-1000 main-faction"
+                class="transition-all duration-1000 pirate-faction"
             />
         </a>
 
@@ -71,7 +71,7 @@
                         dominant-baseline="auto"
                         class="map-text faction-sub"
                     >
-                        {emp.systems} {emp.systems === 1 ? 'System' : 'Systems'}
+                        {emp.systems} {emp.systems === 1 ? 'system' : 'systems'}
                     </text>
                     <foreignObject x="-180" y="46" width="360" height="84" class="coin-fo">
                         <div class="coin-row-inline" class:negative-coin={emp.dailyPayout < 0}>
@@ -108,10 +108,10 @@
                     class="map-text pirate-sub"
                 >
                     {pirate.status === 'PIRATE_VICTORY'
-                        ? `Victory • ${pirate.corruption} Corrupted`
+                        ? `victory • ${pirate.corruption} corrupted`
                         : pirate.status === 'FORECAST'
                           ? formatForecastRemaining(pirate.startedAt, now)
-                          : `${pirate.corruption} Corrupted`}
+                          : `${pirate.corruption} corrupted`}
                 </text>
                 <foreignObject x="-180" y="28" width="360" height="84" class="coin-fo">
                     <div class="coin-row-inline">
@@ -140,7 +140,11 @@
         height: clamp(680px, 72vw, 1020px);
     }
 
-    .main-faction {
+    .empire-faction {
+        filter: url(#weathered-ink-empire);
+    }
+
+    .pirate-faction {
         filter: url(#weathered-ink);
     }
 
@@ -169,8 +173,13 @@
         outline: none;
     }
 
-    .faction-link:hover .main-faction,
-    .faction-link:focus-visible .main-faction {
+    .faction-link:hover .empire-faction,
+    .faction-link:focus-visible .empire-faction {
+        filter: url(#weathered-ink-empire) brightness(1.16);
+    }
+
+    .faction-link:hover .pirate-faction,
+    .faction-link:focus-visible .pirate-faction {
         filter: url(#weathered-ink) brightness(1.16);
     }
 
@@ -200,20 +209,18 @@
     }
 
     .faction-sub {
-        font-family: 'Cinzel', Georgia, serif;
+        font-family: 'EB Garamond', Georgia, serif;
         font-weight: 700;
-        font-size: 24px;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
+        font-size: 26px;
+        letter-spacing: 0.04em;
         stroke-width: 7px;
     }
 
     .pirate-sub {
-        font-family: 'Cinzel', Georgia, serif;
+        font-family: 'EB Garamond', Georgia, serif;
         font-weight: 700;
-        font-size: 21px;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
+        font-size: 23px;
+        letter-spacing: 0.04em;
         stroke-width: 7px;
     }
 </style>

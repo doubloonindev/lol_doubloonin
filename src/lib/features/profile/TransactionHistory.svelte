@@ -1,5 +1,6 @@
 <script lang="ts">
     import Parchment from "$lib/components/pirate/Parchment.svelte";
+    import LedgerRow from "$lib/components/pirate/LedgerRow.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import AssetIcon from "$lib/components/market/AssetIcon.svelte";
     import { getAssetHref } from "$lib/utils/assets";
@@ -155,7 +156,7 @@
                     {@const isBuy = tx.transaction_type === "BUY"}
                     {@const coinVariant = ((i % 4) + 1) as 1 | 2 | 3 | 4}
 
-                    <div class="transaction-card" class:buy-card={isBuy}>
+                    <LedgerRow href={href ?? undefined}>
                         <div class="tx-left">
                             {#if trade}
                                 <AssetIcon
@@ -170,21 +171,17 @@
                             {/if}
 
                             <div class="tx-info">
-                                {#if href}
-                                    <a {href} class="tx-title tx-link">
+                                <span class="tx-title" class:tx-linked={Boolean(href)}>
+                                    {#if trade}
                                         {isBuy ? "Bought" : "Sold"} {formatNumber(tx.shares)}x {tx.asset_name}
-                                    </a>
-                                {:else}
-                                    <span class="tx-title">
-                                        {#if tx.transaction_type === "PAYOUT_CLAIM"}
-                                            Vault Claim
-                                        {:else if tx.transaction_type === "STREAK_BONUS"}
-                                            {tx.asset_name || "Daily Streak Bonus"}
-                                        {:else}
-                                            Unknown Transaction
-                                        {/if}
-                                    </span>
-                                {/if}
+                                    {:else if tx.transaction_type === "PAYOUT_CLAIM"}
+                                        Vault Claim
+                                    {:else if tx.transaction_type === "STREAK_BONUS"}
+                                        {tx.asset_name || "Daily Streak Bonus"}
+                                    {:else}
+                                        Unknown Transaction
+                                    {/if}
+                                </span>
 
                                 <div class="tx-meta">
                                     <span class="tx-date">{formatDate(tx.created_at)}</span>
@@ -213,7 +210,7 @@
                                 </span>
                             {/if}
                         </div>
-                    </div>
+                    </LedgerRow>
                 {/each}
             </div>
 
@@ -324,27 +321,6 @@
         gap: 0.65rem;
     }
 
-    .transaction-card {
-        background: rgba(29, 19, 12, 0.95);
-        border: 1.5px solid rgba(212, 175, 55, 0.4);
-        border-radius: 10px;
-        padding: 0.8rem 1rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        box-shadow:
-            inset 0 1px 0 rgba(248, 234, 206, 0.08),
-            0 6px 14px rgba(24, 12, 4, 0.35);
-        transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .transaction-card:hover {
-        background: rgba(42, 28, 17, 0.99);
-        border-color: rgba(245, 208, 97, 0.78);
-        transform: translateY(-1px);
-    }
-
     .tx-left {
         display: flex;
         align-items: center;
@@ -382,23 +358,11 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-    }
-
-    .tx-link {
-        text-decoration: none;
         transition: color 0.15s ease;
     }
 
-    .tx-link:hover {
+    :global(.ledger-row.interactive:hover) .tx-linked {
         color: var(--row-gold);
-        text-decoration: underline;
-        text-underline-offset: 3px;
-    }
-
-    .tx-link:focus-visible {
-        outline: 2px solid var(--row-gold);
-        outline-offset: 2px;
-        border-radius: 4px;
     }
 
     .tx-meta {
@@ -479,10 +443,6 @@
         .tab-btn {
             flex: 1;
             padding: 0.45rem 0.25rem;
-        }
-
-        .transaction-card {
-            padding: 0.75rem 0.85rem;
         }
     }
 </style>

@@ -12,10 +12,10 @@
         type ChartOptions
     } from 'chart.js';
     import 'chartjs-adapter-date-fns';
+    import Parchment from '$lib/components/pirate/Parchment.svelte';
+    import type { DataPoint } from '$lib/types/market';
 
     ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, TimeScale);
-
-    import type { DataPoint } from '$lib/types/market';
 
     let {
         title = 'Asset History',
@@ -23,8 +23,8 @@
         payoutData = [],
         priceKey = 'price',
         payoutKey = 'payout',
-        priceColor = '#3b82f6', // Default blue
-        payoutColor = '#9ca3af', // Default silver
+        priceColor = '#165b33', // Deep emerald ink
+        payoutColor = '#7c2d12', // Deep rust/sepia ink
         currentPrice = undefined
     }: {
         title?: string;
@@ -40,7 +40,6 @@
     type Timeframe = '1D' | '1W' | '1M' | '1Y' | 'ALL';
     let activeTimeframe = $state<Timeframe>('ALL');
 
-    // ✨ Toggles for the lines
     let showPrice = $state(true);
     let showPayout = $state(true);
 
@@ -56,7 +55,39 @@
         return now - timeframes[activeTimeframe];
     });
 
-    // Helper function to process and interpolate data for both datasets
+    function darkenForParchment(hex: string, maxLuminance = 0.3): string {
+        const clean = hex.trim().replace('#', '');
+        const full =
+            clean.length === 3
+                ? clean
+                      .split('')
+                      .map((c) => c + c)
+                      .join('')
+                : clean;
+
+        if (!/^[0-9a-fA-F]{6}$/.test(full)) return hex;
+
+        const r = parseInt(full.slice(0, 2), 16);
+        const g = parseInt(full.slice(2, 4), 16);
+        const b = parseInt(full.slice(4, 6), 16);
+
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (lum <= maxLuminance) return `#${full}`;
+
+        const scale = maxLuminance / lum;
+        const toHex = (n: number) =>
+            Math.max(0, Math.min(255, Math.round(n * scale)))
+                .toString(16)
+                .padStart(2, '0');
+
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    }
+
+    let inkPriceColor = $derived(darkenForParchment(priceColor, 0.28));
+    let inkPayoutColor = $derived(
+        payoutColor === '#9ca3af' ? '#6b3d14' : darkenForParchment(payoutColor, 0.32)
+    );
+
     function processData(data: DataPoint[], key: string, liveValue?: number) {
         let mappedData = data
             .map((point) => {
@@ -68,7 +99,6 @@
         const hasLiveValue =
             liveValue !== undefined && liveValue !== null && !Number.isNaN(Number(liveValue));
 
-        // ✨ Extend line to current time using live price if provided, otherwise last known value
         if (mappedData.length > 0) {
             const lastPoint = mappedData[mappedData.length - 1];
             const now = new Date().getTime();
@@ -108,16 +138,16 @@
             datasets.push({
                 label: 'Price',
                 data: processData(priceData, priceKey, currentPrice),
-                borderColor: priceColor,
-                backgroundColor: `${priceColor}1A`,
-                borderWidth: 2,
+                borderColor: inkPriceColor,
+                backgroundColor: `${inkPriceColor}1F`,
+                borderWidth: 2.5,
                 tension: 0,
                 pointRadius: 0,
                 pointHoverRadius: 5,
                 spanGaps: true,
-                pointBackgroundColor: priceColor,
-                pointBorderColor: '#030712',
-                yAxisID: 'y' // ✨ Maps to the left axis
+                pointBackgroundColor: inkPriceColor,
+                pointBorderColor: '#f8ead2',
+                yAxisID: 'y'
             });
         }
 
@@ -125,16 +155,17 @@
             datasets.push({
                 label: 'Payout Yield',
                 data: processData(payoutData, payoutKey),
-                borderColor: payoutColor,
-                backgroundColor: `${payoutColor}1A`,
+                borderColor: inkPayoutColor,
+                backgroundColor: `${inkPayoutColor}1F`,
                 borderWidth: 2,
+                borderDash: [5, 4],
                 tension: 0,
                 pointRadius: 0,
                 pointHoverRadius: 5,
                 spanGaps: true,
-                pointBackgroundColor: payoutColor,
-                pointBorderColor: '#030712',
-                yAxisID: 'y1' // ✨ Maps to the right axis
+                pointBackgroundColor: inkPayoutColor,
+                pointBorderColor: '#f8ead2',
+                yAxisID: 'y1'
             });
         }
 
@@ -149,9 +180,10 @@
             tooltip: {
                 mode: 'index',
                 intersect: false,
-                backgroundColor: 'rgba(10, 10, 15, 0.9)',
-                titleColor: '#8b949e',
-                borderColor: 'rgba(255, 255, 255, 0.05)',
+                backgroundColor: 'rgba(29, 19, 12, 0.96)',
+                titleColor: '#d6be96',
+                bodyColor: '#f8ead2',
+                borderColor: 'rgba(212, 175, 55, 0.5)',
                 borderWidth: 1,
                 padding: 10
             }
@@ -164,15 +196,23 @@
                     tooltipFormat: 'MMM d, h:mm a',
                     displayFormats: { day: 'MMM d', hour: 'MMM d, h a' }
                 },
-                grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                ticks: { color: '#8b949e', maxTicksLimit: 8 }
+                grid: { color: 'rgba(74, 42, 16, 0.14)' },
+                ticks: {
+                    color: '#3a2210',
+                    maxTicksLimit: 8,
+                    font: { family: "'EB Garamond', Georgia, serif", size: 13, weight: 600 }
+                },
+                border: { color: 'rgba(74, 42, 16, 0.3)' }
             },
             y: {
                 type: 'linear',
                 display: showPrice,
                 position: 'left',
-                grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                ticks: { color: priceColor },
+                grid: { color: 'rgba(74, 42, 16, 0.14)' },
+                ticks: {
+                    color: '#2b180a',
+                    font: { family: "'EB Garamond', Georgia, serif", size: 13, weight: 700 }
+                },
                 border: { display: false }
             },
             y1: {
@@ -180,7 +220,10 @@
                 display: showPayout,
                 position: 'right',
                 grid: { drawOnChartArea: false },
-                ticks: { color: payoutColor },
+                ticks: {
+                    color: inkPayoutColor,
+                    font: { family: "'EB Garamond', Georgia, serif", size: 13, weight: 700 }
+                },
                 border: { display: false }
             }
         }
@@ -203,10 +246,11 @@
                 const ctx = chart.ctx;
                 ctx.save();
                 ctx.beginPath();
+                ctx.setLineDash([4, 4]);
                 ctx.moveTo(crosshairX, chart.chartArea.top);
                 ctx.lineTo(crosshairX, chart.chartArea.bottom);
                 ctx.lineWidth = 1;
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                ctx.strokeStyle = 'rgba(74, 42, 16, 0.45)';
                 ctx.stroke();
                 ctx.restore();
             }
@@ -214,124 +258,173 @@
     };
 </script>
 
-<div class="chart-header">
-    <div class="header-left">
-        <h3 class="chart-title">{title}</h3>
+<Parchment padding="md" variant={2} class="chart-parchment">
+    <div class="chart-header">
+        <div class="header-left">
+            <h3 class="chart-title">{title}</h3>
 
-        <div class="dataset-toggles">
-            <button
-                class="toggle-btn"
-                class:active={showPrice}
-                style:--active-color={priceColor}
-                style:--active-bg="{priceColor}26"
-                onclick={() => (showPrice = !showPrice)}
-            >
-                Price
-            </button>
-            <button
-                class="toggle-btn"
-                class:active={showPayout}
-                style:--active-color={payoutColor}
-                style:--active-bg="{payoutColor}26"
-                onclick={() => (showPayout = !showPayout)}
-            >
-                Payout
-            </button>
+            <div class="dataset-toggles">
+                <button
+                    type="button"
+                    class="toggle-btn"
+                    class:active={showPrice}
+                    style:--swatch={inkPriceColor}
+                    onclick={() => (showPrice = !showPrice)}
+                >
+                    <span class="swatch"></span>
+                    Price
+                </button>
+                <button
+                    type="button"
+                    class="toggle-btn"
+                    class:active={showPayout}
+                    style:--swatch={inkPayoutColor}
+                    onclick={() => (showPayout = !showPayout)}
+                >
+                    <span class="swatch dashed"></span>
+                    Payout
+                </button>
+            </div>
+        </div>
+
+        <div class="filter-controls">
+            {#each ['1D', '1W', '1M', '1Y', 'ALL'] as tf}
+                <button
+                    type="button"
+                    class="filter-btn"
+                    class:active={activeTimeframe === tf}
+                    onclick={() => (activeTimeframe = tf as Timeframe)}
+                >
+                    {tf}
+                </button>
+            {/each}
         </div>
     </div>
 
-    <div class="filter-controls">
-        {#each ['1D', '1W', '1M', '1Y', 'ALL'] as tf}
-            <button
-                class="filter-btn"
-                class:active={activeTimeframe === tf}
-                onclick={() => (activeTimeframe = tf as Timeframe)}
-            >
-                {tf}
-            </button>
-        {/each}
+    <div class="chart-wrapper">
+        {#if priceData.length > 0 || payoutData.length > 0 || currentPrice !== undefined}
+            <Line data={chartData} options={chartOptions} plugins={[crosshairPlugin]} />
+        {:else}
+            <div class="empty-state">No chart data available.</div>
+        {/if}
     </div>
-</div>
-
-<div class="chart-wrapper">
-    {#if priceData.length > 0 || payoutData.length > 0 || currentPrice !== undefined}
-        <Line data={chartData} options={chartOptions} plugins={[crosshairPlugin]} />
-    {:else}
-        <div class="empty-state">No chart data available.</div>
-    {/if}
-</div>
+</Parchment>
 
 <style>
     .chart-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 12px;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.85rem;
+        border-bottom: 1.5px solid rgba(74, 42, 16, 0.35);
         flex-wrap: wrap;
         gap: 12px;
     }
+
     .header-left {
         display: flex;
         align-items: center;
-        gap: 16px;
+        flex-wrap: wrap;
+        gap: 14px;
     }
+
     .chart-title {
         margin: 0;
-        font-size: 1.1rem;
-        color: #e5e7eb;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #2b180a;
     }
 
     .dataset-toggles,
     .filter-controls {
         display: flex;
-        gap: 8px;
+        gap: 6px;
+    }
+
+    .filter-controls {
+        background: rgba(36, 19, 7, 0.12);
+        border: 1px solid rgba(36, 19, 7, 0.3);
+        padding: 3px;
+        border-radius: 7px;
     }
 
     .filter-btn,
     .toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         background: transparent;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        color: #8b949e;
-        border-radius: 6px;
-        padding: 4px 12px;
-        font-size: 0.75rem;
-        font-weight: 600;
+        border: 1px solid rgba(74, 42, 16, 0.35);
+        color: #4a2c14;
+        border-radius: 5px;
+        padding: 4px 11px;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.88rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .filter-btn {
+        border-color: transparent;
+        padding: 3px 10px;
     }
 
     .filter-btn:hover,
     .toggle-btn:hover {
-        background: rgba(255, 255, 255, 0.05);
-        color: #e5e7eb;
+        background: rgba(74, 42, 16, 0.12);
+        color: #241307;
     }
 
     .filter-btn.active {
-        background: rgba(255, 255, 255, 0.1);
-        border-color: #e5e7eb;
-        color: #e5e7eb;
+        background: rgba(29, 19, 12, 0.94);
+        border-color: rgba(212, 175, 55, 0.55);
+        color: #f5cf76;
     }
 
     .toggle-btn.active {
-        background: var(--active-bg);
-        border-color: var(--active-color);
-        color: var(--active-color);
+        background: rgba(74, 42, 16, 0.14);
+        border-color: var(--swatch);
+        color: #241307;
+    }
+
+    .swatch {
+        width: 12px;
+        height: 2.5px;
+        background: var(--swatch);
+        border-radius: 2px;
+        opacity: 0.45;
+    }
+
+    .swatch.dashed {
+        background: repeating-linear-gradient(
+            90deg,
+            var(--swatch) 0 4px,
+            transparent 4px 7px
+        );
+    }
+
+    .toggle-btn.active .swatch {
+        opacity: 1;
     }
 
     .chart-wrapper {
         width: 100%;
         height: 300px;
-        background: rgba(10, 10, 15, 0.6);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 12px;
-        padding: 16px;
+        padding: 4px 4px 0;
         box-sizing: border-box;
         display: flex;
         align-items: center;
         justify-content: center;
     }
+
     .empty-state {
-        color: #8b949e;
+        font-family: 'EB Garamond', Georgia, serif;
+        color: #543218;
         font-style: italic;
+        font-size: 1.05rem;
     }
 </style>

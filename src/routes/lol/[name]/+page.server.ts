@@ -52,6 +52,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
 
     const champId = champAgg.champion_id;
     const champName = champAgg.champion_name;
+    const displayName = champAgg.champion_alias || champName;
 
     // ==========================================
     // ✨ FIX 1: GET THE TRUE UNIVERSAL UUID
@@ -140,24 +141,31 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
 
     let userBalance = 10000;
     let userShares = 0;
+    let avgBuyPrice: number | null = null;
 
     if (user) {
         const { data: wallet } = await supabase
             .from('user_wallets')
             .select('balance')
             .eq('id', user.id)
-            .single();
+            .maybeSingle();
 
         if (wallet) userBalance = wallet.balance;
 
         const { data: holding } = await supabase
             .from('user_holdings')
-            .select('shares')
+            .select('shares, average_buy_price')
             .eq('user_id', user.id)
             .eq('asset_id', trueUuid)
-            .single();
+            .maybeSingle();
 
-        if (holding) userShares = holding.shares;
+        if (holding) {
+            userShares = Number(holding.shares ?? 0);
+            avgBuyPrice =
+                holding.average_buy_price != null
+                    ? Number(holding.average_buy_price)
+                    : null;
+        }
     }
 
     // ==========================================
@@ -203,9 +211,10 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
         : [];
 
     return {
+        title: displayName,
         champion: {
             id: trueUuid,
-            name: champAgg.champion_alias || champName,
+            name: displayName,
             apiName: champName,
             icon: getChampionIconSrc({
                 displayName: champName,
@@ -229,13 +238,14 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             topPlayers: rawTopPlayers.slice(0, 3),
             topTeams
         },
-    
+
         priceHistory: historyData,
         payoutHistory: payoutHistoryData,
 
         userFinance: {
             balance: userBalance,
             sharesOwned: userShares,
+            avgBuyPrice,
             isLoggedIn: true
         }
     };
@@ -291,7 +301,8 @@ export const actions: Actions = {
             transactionValue: result.transaction_value,
             newPrice: result.new_price,
             newBalance: result.new_balance,
-            newShares: result.new_shares
+            newShares: result.new_shares,
+            newAverageBuyPrice: result.average_buy_price
         };
     }
 };

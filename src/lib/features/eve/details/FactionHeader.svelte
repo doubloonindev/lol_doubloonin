@@ -1,8 +1,14 @@
+<!-- src/lib/features/eve/details/FactionHeader.svelte -->
 <script lang="ts">
+    import Parchment from '$lib/components/pirate/Parchment.svelte';
+    import Doubloon from '$lib/components/pirate/Doubloon.svelte';
+    import { formatDoubloons, formatDoubloonRate } from '$lib/utils/format';
+
     interface Faction {
         id: number | string;
         name: string;
         icon?: string;
+        accentColor?: string;
     }
 
     let {
@@ -24,114 +30,169 @@
 
     let isPirate = $derived(escrowAmount !== null && escrowAmount !== undefined);
 
-   let displayValue = $derived.by(() => {
+    let primaryValue = $derived.by(() => {
         const raw = isPirate ? escrowAmount : payout;
         if (raw == null) return null;
-        const rounded = Math.round(Number(raw));
-        return rounded === 0 ? 0 : rounded; // normalizes -0 to 0
+        const num = Number(raw);
+        return Math.abs(num) < 0.005 ? 0 : num;
     });
 
-    let formattedPayout = $derived.by(() => {
-        if (displayValue === null) return 'Pending';
-        const sign = displayValue > 0 ? '+' : '';
-        const suffix = isPirate ? 'doubs stolen / share' : 'doubs payout';
-        return `${sign}${displayValue.toLocaleString('en-US')} ${suffix}`;
+    let formattedCoin = $derived.by(() => {
+        if (primaryValue === null) return '—';
+        if (isPirate) return formatDoubloons(primaryValue, 0);
+        return formatDoubloonRate(primaryValue, 0);
     });
 
-    let isPositive = $derived(displayValue !== null && displayValue > 0);
-    let isNegative = $derived(!isPirate && displayValue !== null && displayValue < 0);
-
+    let isNegative = $derived(!isPirate && primaryValue !== null && primaryValue < 0);
     let bleed = $derived(Number(stolenAmount ?? 0));
 </script>
 
-<div class="header">
-    <img src={logoUrl} alt={faction.name} class="avatar" />
-    <div>
-        <h1>{faction.name}</h1>
-        <div class="payout-row">
-            <p class="payout-tag" class:positive={isPositive} class:negative={isNegative}>
-                {formattedPayout}
-            </p>
+<div class="faction-header-wrap">
+    <Parchment padding="md" variant={1} class="faction-parchment">
+        <div class="header-inner">
+            <div class="identity">
+                <div
+                    class="crest-frame"
+                    style:--faction-accent={faction.accentColor ?? '#7c4a03'}
+                >
+                    <img src={logoUrl} alt={faction.name} class="avatar" />
+                </div>
 
-            {#if bleed > 0}
-                <span class="bleed-badge">🏴‍☠️ -{bleed.toFixed(2)} doubs/day</span>
-            {/if}
+                <div class="title-block">
+                    <span class="eyebrow">
+                        {isPirate ? 'Pirate Insurgency' : 'Empire Faction'}
+                    </span>
+                    <h1>{faction.name}</h1>
+                </div>
+            </div>
+
+            <div class="coins-group">
+                <div class="coin-slot" class:negative-coin={isNegative}>
+                    <Doubloon
+                        value={formattedCoin}
+                        label={isPirate ? 'Stolen / share' : 'Daily payout'}
+                        size="md"
+                        surface="parchment"
+                        variant={1}
+                    />
+                </div>
+
+                {#if bleed > 0}
+                    <div class="coin-slot negative-coin">
+                        <Doubloon
+                            value={formatDoubloonRate(-bleed, 0)}
+                            label="Pirate bleed / day"
+                            size="sm"
+                            surface="parchment"
+                            variant={3}
+                        />
+                    </div>
+                {/if}
+            </div>
         </div>
-    </div>
+    </Parchment>
 </div>
 
 <style>
-    .header {
+    .faction-header-wrap {
+        margin-bottom: 2.25rem;
+    }
+
+    .header-inner {
         display: flex;
         align-items: center;
-        gap: 30px;
-        margin-bottom: 50px;
+        justify-content: space-between;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+    }
+
+    .identity {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        min-width: 0;
+    }
+
+    .crest-frame {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        padding: 8px;
+        box-sizing: border-box;
+        flex-shrink: 0;
+        background: radial-gradient(circle at 35% 30%, #24170c 0%, #0e0905 100%);
+        border: 3px solid var(--faction-accent, #7c4a03);
+        box-shadow:
+            0 4px 14px rgba(28, 14, 4, 0.45),
+            inset 0 0 12px rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 
     .avatar {
-        width: 120px;
-        height: 120px;
+        width: 100%;
+        height: 100%;
         border-radius: 50%;
         object-fit: contain;
-        background: rgba(10, 10, 15, 0.75);
-        padding: 10px;
-        box-sizing: border-box;
-        border: 4px solid var(--accent, #d4af37);
-        box-shadow: 0 0 30px color-mix(in srgb, var(--accent, #d4af37) 35%, transparent);
+    }
+
+    .title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        min-width: 0;
+    }
+
+    .eyebrow {
+        font-family: 'EB Garamond', Georgia, serif;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: #7c4a03;
     }
 
     h1 {
-        font-size: 3.5rem;
-        margin: 0 0 10px 0;
-        color: white;
-        text-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+        margin: 0;
+        font-family: 'Pirata One', Georgia, serif;
+        font-size: clamp(2.1rem, 4.5vw, 3.2rem);
+        font-weight: 400;
+        letter-spacing: 0.03em;
+        color: #2b180a;
         line-height: 1.05;
     }
 
-    .payout-row {
+    .coins-group {
         display: flex;
         align-items: center;
+        gap: 1.5rem;
         flex-wrap: wrap;
-        gap: 14px;
     }
 
-    .payout-tag {
-        font-size: 1.5rem;
-        font-weight: bold;
-        margin: 0;
-        color: #9ca3af;
+    .coin-slot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
     }
 
-    .payout-tag.positive {
-        color: #10b981;
+    .negative-coin :global(.emblem) {
+        color: #7a120d;
     }
 
-    .payout-tag.negative {
-        color: #ef4444;
-    }
-
-    .bleed-badge {
-        font-size: 0.9rem;
-        font-weight: 600;
-        color: #f87171;
-        background: rgba(239, 68, 68, 0.12);
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        padding: 4px 10px;
-        border-radius: 6px;
-    }
-
-    @media (max-width: 600px) {
-        .header {
+    @media (max-width: 720px) {
+        .header-inner {
             flex-direction: column;
+            align-items: center;
             text-align: center;
-            gap: 20px;
         }
 
-        h1 {
-            font-size: 2.5rem;
+        .identity {
+            flex-direction: column;
+            gap: 0.85rem;
         }
 
-        .payout-row {
+        .coins-group {
             justify-content: center;
         }
     }

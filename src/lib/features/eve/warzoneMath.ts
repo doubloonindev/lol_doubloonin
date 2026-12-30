@@ -12,6 +12,7 @@ export interface CampaignEscrow {
     status: string;
     accumulated_dbln: number;
     victim_breakdown: unknown;
+    win_threshold?: number | null;
     started_at?: string | null;
     created_at?: string | null;
 }
@@ -80,6 +81,10 @@ const OVERLAP_FACTOR = 0.84;
 const FORECAST_X = 560;
 const FORECAST_HOURS = 16;
 
+const MIN_PIRATE_R = 115; // Forecast / 0 corruption
+const MAX_PIRATE_R = 250; // At win threshold
+const DEFAULT_WIN_THRESHOLD = 12;
+
 const leftBaseX = EMPIRE_INSET_X;
 const rightBaseX = HALF_VIEW_WIDTH - EMPIRE_INSET_X;
 
@@ -142,8 +147,29 @@ export function formatCoinYield(val: number): string {
 const getShareRadius = (share: number) =>
     Math.sqrt(Math.max(share, 0.04)) * EMPIRE_BASE_SCALE;
 
-const getPirateRadius = (corruptedCount: number) =>
-    corruptedCount <= 0 ? 74 : 80 + Math.sqrt(Math.min(corruptedCount, 12)) * 28;
+function getPirateProgress(
+    corruption: number,
+    status: string,
+    winThreshold?: number | null
+): number {
+    if (status === 'PIRATE_VICTORY') return 1;
+    if (status === 'FORECAST') return 0;
+
+    if (winThreshold && winThreshold > 0) {
+        return Math.min(1, Math.max(0, corruption / winThreshold));
+    }
+    return 1 - Math.exp(-Math.max(0, corruption) / (DEFAULT_WIN_THRESHOLD * 0.65));
+}
+
+function getPirateRadius(
+    corruption: number,
+    status = 'ACTIVE',
+    winThreshold?: number | null
+): number {
+    const progress = getPirateProgress(corruption, status, winThreshold);
+    const eased = Math.pow(progress, 1.35);
+    return Math.round(MIN_PIRATE_R + (MAX_PIRATE_R - MIN_PIRATE_R) * eased);
+}
 
 function getPiratePos(
     rTop: number,
@@ -151,6 +177,8 @@ function getPiratePos(
     yTop: number,
     yBot: number,
     corruptedCount: number,
+    status: string,
+    winThreshold: number | null,
     topVictims: number,
     bottomVictims: number,
     baseX: number,
@@ -165,7 +193,7 @@ function getPiratePos(
     }
 
     const d = yBot - yTop;
-    const rPirate = getPirateRadius(corruptedCount);
+    const rPirate = getPirateRadius(corruptedCount, status, winThreshold);
 
     let intX: number;
     let intY: number;
@@ -208,7 +236,7 @@ function getPiratePos(
     while (angleDiff < -Math.PI) angleDiff += 2 * Math.PI;
 
     const finalAngle = startAngle + angleDiff * progress;
-    const pullProgress = (Math.min(Math.max(corruptedCount, 1), 12) - 1) / 11;
+    const pullProgress = getPirateProgress(corruptedCount, status, winThreshold);
     const currentRadiusDistance = mainR * (1.0 - pullProgress * 0.32);
 
     return {
@@ -263,6 +291,23 @@ function resolveHalfLabels(top: LabelBox, bottom: LabelBox, pirate: LabelBox) {
     };
 }
 
+const LABEL_EDGE_MARGIN = 145; // Keeps empire names from clipping the screen edge
+
+function getEmpireLabelX(
+    baseX: number,
+    r: number,
+    inwardFactor: number,
+    isLeft: boolean,
+    pirateShare: number, // 0..1 of how much this empire is being targeted
+    pirateProgress: number
+): number {
+    const defaultX = isLeft ? baseX + r * inwardFactor : baseX - r * inwardFactor;
+    const outwardShift = 110 * pirateShare * pirateProgress;
+    const shiftedX = isLeft ? defaultX - outwardShift : defaultX + outwardShift;
+
+    return Math.max(LABEL_EDGE_MARGIN, Math.min(HALF_VIEW_WIDTH - LABEL_EDGE_MARGIN, shiftedX));
+}
+
 export function buildWarzoneLayouts(
     systems: SystemNode[],
     escrows: CampaignEscrow[],
@@ -296,6 +341,7 @@ export function buildWarzoneLayouts(
         let botVictims = 0;
         const status = latest?.status ?? 'NONE';
         const startedAt = latest?.started_at ?? latest?.created_at ?? null;
+        const winThreshold = latest?.win_threshold ?? null;
 
         if (latest && (status === 'ACTIVE' || status === 'PIRATE_VICTORY')) {
             const breakdown = parseBreakdown(latest.victim_breakdown);
@@ -305,7 +351,7 @@ export function buildWarzoneLayouts(
             stolen = Number(latest.accumulated_dbln ?? 0);
         }
 
-        return { status, startedAt, corruption, stolen, topVictims, botVictims };
+        return { status, startedAt, winThreshold, corruption, stolen, topVictims, botVictims };
     };
 
     const guristas = extractPirate(FACTIONS.GURISTAS, FACTIONS.GALLENTE, FACTIONS.CALDARI);
@@ -320,13 +366,34 @@ export function buildWarzoneLayouts(
     const yCaldari = Y_MID + leftDist / 2;
     const guristasPos = getPiratePos(
         rGallente, rCaldari, yGallente, yCaldari,
-        guristas.corruption, guristas.topVictims, guristas.botVictims,
+        guristas.corruption, guristas.status, guristas.winThreshold,
+        guristas.topVictims, guristas.botVictims,
         leftBaseX, true
     );
     const guristasLabelX = Math.max(150 - guristasPos.x, 0);
+    // Left geometry
+    const guristasProgress = getPirateProgress(
+        guristas.corruption,
+        guristas.status,
+        guristas.winThreshold
+    );
+    const leftVictimsTotal = Math.max(guristas.topVictims + guristas.botVictims, 1);
+
     const leftLabels = resolveHalfLabels(
-        { x: leftBaseX + rGallente * 0.14, y: yGallente - rGallente * 0.16, hw: 165, hh: 92, weight: 1 },
-        { x: leftBaseX + rCaldari * 0.16, y: yCaldari + rCaldari * 0.18, hw: 165, hh: 92, weight: 1 },
+        {
+            x: getEmpireLabelX(leftBaseX, rGallente, 0.14, true, guristas.topVictims / leftVictimsTotal, guristasProgress),
+            y: yGallente - rGallente * 0.16,
+            hw: 165,
+            hh: 92,
+            weight: 1
+        },
+        {
+            x: getEmpireLabelX(leftBaseX, rCaldari, 0.16, true, guristas.botVictims / leftVictimsTotal, guristasProgress),
+            y: yCaldari + rCaldari * 0.18,
+            hw: 165,
+            hh: 92,
+            weight: 1
+        },
         { x: guristasPos.x + guristasLabelX, y: guristasPos.y, hw: 165, hh: 98, weight: 0 }
     );
 
@@ -339,13 +406,34 @@ export function buildWarzoneLayouts(
     const yAmarr = Y_MID + rightDist / 2;
     const angelPos = getPiratePos(
         rMinmatar, rAmarr, yMinmatar, yAmarr,
-        angel.corruption, angel.topVictims, angel.botVictims,
+        angel.corruption, angel.status, angel.winThreshold,
+        angel.topVictims, angel.botVictims,
         rightBaseX, false
     );
     const angelLabelX = Math.min(HALF_VIEW_WIDTH - 150 - angelPos.x, 0);
+    // Right geometry
+    const angelProgress = getPirateProgress(
+        angel.corruption,
+        angel.status,
+        angel.winThreshold
+    );
+    const rightVictimsTotal = Math.max(angel.topVictims + angel.botVictims, 1);
+
     const rightLabels = resolveHalfLabels(
-        { x: rightBaseX - rMinmatar * 0.14, y: yMinmatar - rMinmatar * 0.16, hw: 165, hh: 92, weight: 1 },
-        { x: rightBaseX - rAmarr * 0.16, y: yAmarr + rAmarr * 0.18, hw: 165, hh: 92, weight: 1 },
+        {
+            x: getEmpireLabelX(rightBaseX, rMinmatar, 0.14, false, angel.topVictims / rightVictimsTotal, angelProgress),
+            y: yMinmatar - rMinmatar * 0.16,
+            hw: 165,
+            hh: 92,
+            weight: 1
+        },
+        {
+            x: getEmpireLabelX(rightBaseX, rAmarr, 0.16, false, angel.botVictims / rightVictimsTotal, angelProgress),
+            y: yAmarr + rAmarr * 0.18,
+            hw: 165,
+            hh: 92,
+            weight: 1
+        },
         { x: angelPos.x + angelLabelX, y: angelPos.y, hw: 165, hh: 98, weight: 0 }
     );
 
@@ -393,7 +481,7 @@ export function buildWarzoneLayouts(
                 coinVariant: 3,
                 cx: guristasPos.x,
                 cy: guristasPos.y,
-                r: getPirateRadius(guristas.corruption),
+                r: getPirateRadius(guristas.corruption, guristas.status, guristas.winThreshold),
                 status: guristas.status,
                 corruption: guristas.corruption,
                 stolen: guristas.stolen,
@@ -444,7 +532,7 @@ export function buildWarzoneLayouts(
                 coinVariant: 2,
                 cx: angelPos.x,
                 cy: angelPos.y,
-                r: getPirateRadius(angel.corruption),
+                r: getPirateRadius(angel.corruption, angel.status, angel.winThreshold),
                 status: angel.status,
                 corruption: angel.corruption,
                 stolen: angel.stolen,

@@ -32,12 +32,25 @@
 <section class="warzone-bleed py-12 relative bg-[#0A1118]">
     <svg class="absolute w-0 h-0" aria-hidden="true">
         <defs>
+            <!-- Full corruption effect for pirates -->
             <filter id="weathered-ink" x="-20%" y="-20%" width="140%" height="140%">
                 <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="3" result="noise" />
                 <feDisplacementMap
                     in="SourceGraphic"
                     in2="noise"
                     scale="150"
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                />
+            </filter>
+
+            <!-- Gentler weathered edge for empires -->
+            <filter id="weathered-ink-empire" x="-20%" y="-20%" width="140%" height="140%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="3" result="noise" />
+                <feDisplacementMap
+                    in="SourceGraphic"
+                    in2="noise"
+                    scale="55"
                     xChannelSelector="R"
                     yChannelSelector="G"
                 />
@@ -90,10 +103,6 @@
 <style>
     :global(html) {
         scroll-behavior: smooth;
-    }
-
-    .pirate-heading {
-        font-family: 'Pirata One', Georgia, serif;
     }
 
     .warzone-bleed {

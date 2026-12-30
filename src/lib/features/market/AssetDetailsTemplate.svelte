@@ -2,6 +2,7 @@
     import { untrack, type Snippet } from 'svelte';
     import type { MarketAsset, UserFinance, DataPoint } from '$lib/types/market';
 
+    import AssetHeader from '$lib/features/market/AssetHeader.svelte';
     import TradeTerminal from '$lib/features/market/TradeTerminal.svelte';
     import OneChart from '$lib/features/market/OneChart.svelte';
     import GuestUpgradeModal from '$lib/features/auth/GuestUpgradeModal.svelte';
@@ -16,6 +17,7 @@
         form?: { success?: boolean; isGuest?: boolean; [key: string]: any } | null;
 
         // Navigation & visual customization
+        eyebrow?: string;
         backHref?: string;
         backLabel?: string;
         chartTitle?: string;
@@ -23,7 +25,8 @@
         payoutColor?: string;
 
         // Game-specific UI slots (Svelte 5 Snippets)
-        header: Snippet;
+        avatar: Snippet;
+        headerExtra?: Snippet;
         aboveChart?: Snippet;
         belowTerminal?: Snippet;
     }
@@ -36,23 +39,28 @@
         priceKey = 'price',
         payoutKey = 'payout',
         form = null,
+        eyebrow,
         backHref = '/',
         backLabel = '← Back to Market',
         chartTitle = 'Market History',
         priceColor,
         payoutColor = '#9ca3af',
-        header,
+        avatar,
+        headerExtra,
         aboveChart,
         belowTerminal
     }: Props = $props();
 
     // Accent falls back to asset theme color, then default Doubloon gold
     let accent = $derived(priceColor ?? asset.accentColor ?? '#d4af37');
+    let resolvedEyebrow = $derived(
+        eyebrow ?? (asset.game === 'lol' ? 'League of Legends' : 'EVE Online')
+    );
 
-    // Local bindable state initialized safely for SSR and kept in sync across route navigations
     let currentPrice = $state(untrack(() => asset.price));
     let userBalance = $state(untrack(() => userFinance.balance));
     let sharesOwned = $state(untrack(() => userFinance.sharesOwned));
+    let avgBuyPrice = $state(untrack(() => userFinance.avgBuyPrice ?? null));
     let isLoggedIn = $derived(userFinance.isLoggedIn);
     let showGuestModal = $state(false);
 
@@ -60,6 +68,7 @@
         currentPrice = asset.price;
         userBalance = userFinance.balance;
         sharesOwned = userFinance.sharesOwned;
+        avgBuyPrice = userFinance.avgBuyPrice ?? null;
     });
 
     $effect(() => {
@@ -76,10 +85,14 @@
 </div>
 
 <div class="asset-details-container" style="--accent: {accent};">
-    <a href={backHref} class="back-button">{backLabel}</a>
-
-    <!-- Game-specific header (ChampionHeader or FactionHeader) -->
-    {@render header()}
+    <AssetHeader
+        title={asset.name}
+        eyebrow={resolvedEyebrow}
+        {backHref}
+        {backLabel}
+        {avatar}
+        extra={headerExtra}
+    />
 
     <!-- Optional stats bar above the chart -->
     {#if aboveChart}
@@ -107,8 +120,10 @@
         bind:price={currentPrice}
         bind:userBalance
         bind:sharesOwned
+        bind:avgBuyPrice
         {isLoggedIn}
         {form}
+        payout={asset.payout}
     />
 
     <!-- Game-specific footer panels (TopContributors for LoL, Warzone/Escrow breakdown for EVE) -->
@@ -154,27 +169,6 @@
         max-width: 1000px;
         margin: 0 auto;
         padding: 60px 20px;
-    }
-
-    .back-button {
-        display: inline-block;
-        margin-bottom: 40px;
-        color: var(--accent);
-        text-decoration: none;
-        font-weight: bold;
-        letter-spacing: 1px;
-        text-transform: uppercase;
-        border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-        padding: 10px 20px;
-        border-radius: 8px;
-        background: rgba(3, 7, 18, 0.6);
-        backdrop-filter: blur(4px);
-        transition: all 0.2s ease;
-    }
-
-    .back-button:hover {
-        background: color-mix(in srgb, var(--accent) 20%, transparent);
-        color: #ffffff;
     }
 
     .charts-container {

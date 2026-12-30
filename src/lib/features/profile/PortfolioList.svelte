@@ -1,5 +1,6 @@
 <script lang="ts">
     import Parchment from "$lib/components/pirate/Parchment.svelte";
+    import LedgerRow from "$lib/components/pirate/LedgerRow.svelte";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import AssetIcon from "$lib/components/market/AssetIcon.svelte";
     import { getAssetHref } from "$lib/utils/assets";
@@ -123,7 +124,7 @@
                 </div>
 
                 {#each sortedPortfolio as item (item.id ?? item.alias)}
-                    <a href={getAssetHref(item) ?? "/"} class="holding-row">
+                    <LedgerRow href={getAssetHref(item) ?? "/"} class="holding-row">
                         <div class="col-asset">
                             <AssetIcon
                                 name={item.name}
@@ -172,7 +173,7 @@
                                 ariaLabel={`${item.alias} daily yield: ${formatSignedInt(item.dailyContribution)} DBL`}
                             />
                         </div>
-                    </a>
+                    </LedgerRow>
                 {/each}
             </div>
         {/if}
@@ -257,7 +258,7 @@
     }
 
     .grid-header,
-    .holding-row {
+    .holdings-grid :global(.holding-row) {
         display: grid;
         grid-template-columns:
             minmax(175px, 2fr)
@@ -271,7 +272,7 @@
     }
 
     .grid-header {
-        padding: 0 1rem 0.65rem;
+        padding: 0 1.05rem 0.65rem;
         border-bottom: 1px solid rgba(36, 19, 7, 0.35);
     }
 
@@ -310,25 +311,6 @@
     .sort-arrow {
         display: inline-block;
         min-width: 0.75rem;
-    }
-
-    .holding-row {
-        padding: 0.85rem 1rem;
-        background: rgba(29, 19, 12, 0.95);
-        border: 1.5px solid rgba(212, 175, 55, 0.4);
-        border-radius: 10px;
-        text-decoration: none;
-        color: var(--row-ink);
-        box-shadow:
-            inset 0 1px 0 rgba(248, 234, 206, 0.08),
-            0 6px 14px rgba(24, 12, 4, 0.35);
-        transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-    }
-
-    .holding-row:hover {
-        background: rgba(42, 28, 17, 0.99);
-        border-color: rgba(245, 208, 97, 0.8);
-        transform: translateY(-2px);
     }
 
     .col-asset {
@@ -409,7 +391,7 @@
             display: none;
         }
 
-        .holding-row {
+        .holdings-grid :global(.holding-row) {
             grid-template-columns: 1fr auto;
             gap: 0.65rem;
             padding: 1rem;

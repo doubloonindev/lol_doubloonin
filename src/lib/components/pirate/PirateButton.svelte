@@ -3,6 +3,7 @@
 
     export type PirateButtonVariant =
         | "primary"
+        | "nav"
         | "danger"
         | "warning"
         | "processing"
@@ -14,6 +15,7 @@
     let {
         variant = "primary",
         type = "submit",
+        href,
         disabled = false,
         name,
         value,
@@ -25,6 +27,7 @@
     }: {
         variant?: PirateButtonVariant;
         type?: "submit" | "button" | "reset";
+        href?: string;
         disabled?: boolean;
         name?: string;
         value?: string;
@@ -36,29 +39,49 @@
     } = $props();
 </script>
 
-<button
-    {type}
-    {name}
-    {value}
-    {disabled}
-    {onclick}
-    class="pirate-btn variant-{variant} {className}"
-    class:full-width={fullWidth}
-    class:has-subtext={Boolean(subtext)}
->
-    <span class="btn-main">
-        {@render children?.()}
-    </span>
+{#if href && !disabled}
+    <a
+        {href}
+        {onclick}
+        class="pirate-btn variant-{variant} {className}"
+        class:full-width={fullWidth}
+        class:has-subtext={Boolean(subtext)}
+    >
+        <span class="btn-main">
+            {@render children?.()}
+        </span>
 
-    {#if subtext}
-        <span class="btn-sub" aria-live="off">{subtext}</span>
-    {/if}
-</button>
+        {#if subtext}
+            <span class="btn-sub" aria-live="off">{subtext}</span>
+        {/if}
+    </a>
+{:else}
+    <button
+        {type}
+        {name}
+        {value}
+        {disabled}
+        {onclick}
+        class="pirate-btn variant-{variant} {className}"
+        class:full-width={fullWidth}
+        class:has-subtext={Boolean(subtext)}
+    >
+        <span class="btn-main">
+            {@render children?.()}
+        </span>
+
+        {#if subtext}
+            <span class="btn-sub" aria-live="off">{subtext}</span>
+        {/if}
+    </button>
+{/if}
 
 <style>
     .pirate-btn {
         min-height: 48px;
         padding: 0.45rem 1rem;
+        box-sizing: border-box;
+        text-decoration: none;
         display: inline-flex;
         flex-direction: column;
         align-items: center;
@@ -106,6 +129,20 @@
             inset 0 1px 0 rgba(255, 240, 200, 0.25),
             0 3px 0 #143624,
             0 6px 12px rgba(36, 18, 5, 0.3);
+    }
+    .variant-nav {
+        background: linear-gradient(180deg, #211710 0%, #120c08 100%);
+        color: #f5cf76;
+        border-color: rgba(212, 175, 55, 0.6);
+        box-shadow:
+            inset 0 1px 0 rgba(245, 207, 118, 0.18),
+            0 3px 0 #090604,
+            0 6px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .variant-nav:not(:disabled):hover {
+        border-color: rgba(245, 207, 118, 0.9);
+        color: #fce39c;
     }
 
     /* Danger (Crimson — Sell) */

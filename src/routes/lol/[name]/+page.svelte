@@ -1,8 +1,8 @@
 <script lang="ts">
     import type { PageData, ActionData } from './$types';
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
-    import ChampionHeader from '$lib/features/lol/details/ChampionHeader.svelte';
     import TopContributors from '$lib/features/lol/details/TopContributors.svelte';
+    import ChampionAvatar from '$lib/components/lol/ChampionAvatar.svelte';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -12,7 +12,8 @@
         name: data.champion.name,
         splashUrl: data.champion.splash,
         price: data.champion.price,
-        accentColor: '#d4af37'
+        accentColor: '#d4af37',
+        payout: data.champion.payout
     });
 </script>
 
@@ -25,8 +26,19 @@
     backHref="/lol"
     backLabel="← Back to LoL Market"
 >
-    {#snippet header()}
-        <ChampionHeader champ={data.champion} />
+    {#snippet avatar()}
+        <ChampionAvatar
+            champion={{
+                displayName: data.champion.apiName || data.champion.name,
+                alias: data.champion.name,
+                id: data.champion.id,
+                image: data.champion.icon
+            }}
+            alt={data.champion.name}
+            size={96}
+            surface="header"
+            eager={true}
+        />
     {/snippet}
 
     {#snippet belowTerminal()}

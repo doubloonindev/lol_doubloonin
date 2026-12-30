@@ -173,6 +173,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
     // 2. Fetch logged-in user's wallet balance, shares owned, and settled escrow receipts
     let balance = 0;
     let sharesOwned = 0;
+    let avgBuyPrice: number | null = null;
     let userEscrowPayouts: Array<{
         campaign_id: number;
         shares_held: number;
@@ -190,7 +191,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
             marketAssetId !== null
                 ? supabase
                       .from('user_holdings')
-                      .select('shares')
+                      .select('shares, average_buy_price')
                       .eq('user_id', user.id)
                       .eq('asset_id', marketAssetId)
                       .maybeSingle()
@@ -210,6 +211,10 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
 
         balance = Number(walletRes.data?.balance ?? 0);
         sharesOwned = Number(positionRes.data?.shares ?? 0);
+        avgBuyPrice =
+            positionRes.data?.average_buy_price != null
+                ? Number(positionRes.data.average_buy_price)
+                : null;
         userEscrowPayouts = (escrowReceiptsRes.data ?? []).map((r) => ({
             campaign_id: r.campaign_id,
             shares_held: Number(r.shares_held),
@@ -256,6 +261,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
         currentPayout?.payout_mode === 'DAILY' ? Number(currentPayout.daily_payout) : null;
 
     return {
+        title: meta.name,
         factionId,
         isPirate,
         systems: systemsRes.data ?? [],
@@ -277,6 +283,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase, safeGet
         userFinance: {
             balance,
             sharesOwned,
+            avgBuyPrice,
             isLoggedIn: Boolean(session && user)
         },
         priceHistory,
@@ -323,6 +330,7 @@ export const actions: Actions = {
             newPrice: result.new_price,
             newBalance: result.new_balance,
             newShares: result.new_shares,
+            newAverageBuyPrice: result.average_buy_price,
             isGuest: user.is_anonymous ?? false
         };
     }
