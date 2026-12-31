@@ -44,6 +44,7 @@
         width: 100%;
         box-sizing: border-box;
         background: rgba(29, 19, 12, 0.95);
+        background-color: rgba(29, 19, 12, 0.95);
         border: 1.5px solid rgba(212, 175, 55, 0.4);
         border-radius: 10px;
         padding: 0.85rem 1.05rem;
@@ -67,8 +68,8 @@
         cursor: pointer;
     }
 
-    .ledger-row:hover {
-        background: rgba(42, 28, 17, 0.99);
+   .ledger-row:hover {
+        background-color: rgba(42, 28, 17, 0.99);
         border-color: rgba(245, 208, 97, 0.78);
         transform: translateY(-1px);
     }
@@ -86,7 +87,11 @@
     /* Rank metallic accents */
     .rank-1 {
         border-color: rgba(245, 207, 118, 0.72);
-        background: linear-gradient(135deg, rgba(36, 24, 14, 0.97), rgba(78, 56, 18, 0.92));
+        background-image: linear-gradient(
+            135deg,
+            rgba(245, 207, 118, 0.04),
+            rgba(180, 130, 35, 0.28)
+        );
     }
 
     .rank-2 {

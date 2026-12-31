@@ -11,12 +11,24 @@
     let systems = $derived(data?.warzoneSystems || []);
     let payouts = $derived(data?.payouts ?? []);
 
-    let activeInsurgencies = $derived.by(() => {
-        const active = escrows.filter(
-            (e: any) => String(e.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE'
-        );
-        return active.sort(
-            (a: any, b: any) => Number(a.pirate_faction_id ?? 0) - Number(b.pirate_faction_id ?? 0)
+    let latestInsurgencies = $derived.by(() => {
+        const byFaction = new Map<number, any>();
+
+        for (const e of escrows) {
+            const fid = Number(e.pirate_faction_id ?? 0);
+            if (!fid) continue;
+
+            const existing = byFaction.get(fid);
+            const existingTime = existing?.created_at ? new Date(existing.created_at).getTime() : 0;
+            const currentTime = e.created_at ? new Date(e.created_at).getTime() : 0;
+
+            if (!existing || currentTime > existingTime) {
+                byFaction.set(fid, e);
+            }
+        }
+
+        return Array.from(byFaction.values()).sort(
+            (a, b) => Number(a.pirate_faction_id ?? 0) - Number(b.pirate_faction_id ?? 0)
         );
     });
 </script>
@@ -27,10 +39,10 @@
         <p>Live factional warfare topology and active pirate FOB escrows.</p>
     </header>
 
-    {#if activeInsurgencies.length > 0}
-        <section class="insurgency-section" aria-label="Active Insurgencies">
+    {#if latestInsurgencies.length > 0}
+        <section class="insurgency-section" aria-label="Current Insurgencies">
             <div class="insurgency-grid">
-                {#each activeInsurgencies as campaign, i (campaign.campaign_id ?? campaign.pirate_faction_id ?? i)}
+                {#each latestInsurgencies as campaign, i (campaign.campaign_id ?? campaign.pirate_faction_id ?? i)}
                     <InsurgencyCard
                         {campaign}
                         parchmentVariant={((i % 2) + 1) as 1 | 2}

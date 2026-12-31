@@ -13,31 +13,73 @@
         price: number;
     };
 
-    let { champions = [] }: { champions: ArchChampion[] } = $props();
+    let {
+        champions = [],
+        side = 'left',
+        pivotTop = '50%',
+        inset = '155px',
+        radius = 520
+    }: {
+        champions: ArchChampion[];
+        side?: 'left' | 'right';
+        pivotTop?: string;
+        inset?: string;
+        radius?: number;
+    } = $props();
 
-    let total = $derived(Math.max(champions.length, 1));
-    let radius = $derived(Math.max(450, (total * 90) / (2 * Math.PI)));
+    const woodGradId = $derived(`helm-handle-wood-${side}`);
+    const brassGradId = $derived(`helm-brass-${side}`);
 
-    // Decoupled handle count so spokes & handles stay uniformly spaced all 360° with no seam
-    let handleCount = $derived(Math.max(1, Math.round(total / 3)));
+   // Rim geometry constants (kept in sync with CSS)
+    const RIM_HALF = 25;        // Half of the 50px oak rim thickness
+    const INNER_OFFSET = 82;    // Centers the inner oak ring under the larger coins
+    const INNER_HALF = 36;      // Half of the 72px inner oak ring thickness
+    const SLOT_SPACING = 88;    // Arc length per 64px medallion (24px breathing room)
 
-    // Rim geometry constants (kept in sync with CSS)
-    const RIM_HALF = 25;       // Half of the 50px oak rim thickness
-    const INNER_OFFSET = 126;  // Distance of inner support ring inside main rim
+    let total = $derived(champions.length);
+    let slotCount = $derived(Math.max(12, Math.round((2 * Math.PI * radius) / SLOT_SPACING)));
+    let slotAngle = $derived(360 / slotCount);
+    let handleCount = $derived(Math.max(6, Math.round(slotCount / 3)));
+
+    // How many slots to render on each side of the arch's center (covers ±110°, well past the visible edge)
+    let halfVisible = $derived(Math.ceil(110 / slotAngle));
 
     let currentAngle = $state(0);
-    let hoveredIndex = $state<number | null>(null);
-    let focusedIndex = $state<number | null>(null);
-    let isPaused = $derived(hoveredIndex !== null || focusedIndex !== null);
+    let hoveredKey = $state<number | null>(null);
+    let focusedKey = $state<number | null>(null);
+    let isPaused = $derived(hoveredKey !== null || focusedKey !== null);
 
     let animationFrameId: number;
     let lastTime = 0;
-    // Degrees per second (matches -360 / (total * 4) at 60fps)
-    let degPerSecond = $derived(-360 / (total * 4));
+
+    // Constant linear rim speed regardless of how many champions are in the list
+    let degPerSecond = $derived((side === 'left' ? -360 : 360) / (slotCount * 4));
+
+    // Virtualized track: only the champions currently on the visible half-arch are mounted
+    let visibleItems = $derived.by(() => {
+        if (total === 0) return [];
+
+        const progress = -currentAngle / slotAngle;
+        const centerIndex = Math.floor(progress);
+        const items: { virtualIndex: number; angle: number; champ: ArchChampion }[] = [];
+
+        for (let k = -halfVisible; k <= halfVisible; k++) {
+            const virtualIndex = centerIndex + k;
+            const angle = virtualIndex * slotAngle;
+            const champIndex = ((virtualIndex % total) + total) % total;
+            items.push({
+                virtualIndex,
+                angle,
+                champ: champions[champIndex]
+            });
+        }
+
+        return items;
+    });
 
     function loop(now: number) {
         if (lastTime !== 0 && !isPaused) {
-            const dt = Math.min((now - lastTime) / 1000, 0.1); // clamp after tab switches
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
             currentAngle += degPerSecond * dt;
         }
         lastTime = now;
@@ -45,14 +87,12 @@
     }
 
     function clearInteractionState() {
-        hoveredIndex = null;
-        focusedIndex = null;
+        hoveredKey = null;
+        focusedKey = null;
     }
 
     function handleVisibilityChange() {
-        if (document.hidden) {
-            clearInteractionState();
-        }
+        if (document.hidden) clearInteractionState();
         lastTime = 0;
     }
 
@@ -70,9 +110,9 @@
 </script>
 
 <!-- Shared SVG gradients for turned handles (keep width/height 0, not display: none) -->
-<svg width="0" height="0" style="position: absolute; pointer-events: none;" aria-hidden="true">
+<svg width="0" height="0" class="svg-defs" aria-hidden="true">
     <defs>
-        <linearGradient id="helm-handle-wood" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id={woodGradId} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stop-color="#221208" />
             <stop offset="24%" stop-color="#5d381e" />
             <stop offset="44%" stop-color="#8d5b34" />
@@ -80,7 +120,7 @@
             <stop offset="100%" stop-color="#1b0e06" />
         </linearGradient>
 
-        <linearGradient id="helm-brass" x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id={brassGradId} x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stop-color="#422c0d" />
             <stop offset="30%" stop-color="#c9a046" />
             <stop offset="50%" stop-color="#f2d382" />
@@ -91,21 +131,23 @@
 </svg>
 
 <div
-    class="side-wheel-container desktop-only"
-    style="position: fixed; top: 0; left: 0; width: 340px; height: 100vh; overflow: hidden; z-index: 40; pointer-events: none;"
+    class="side-wheel-container side-{side} desktop-only"
+    style:--radius="{radius}px"
+    style:--inset={inset}
 >
+    <!-- Rotating ship's helm + locked champion medallions -->
     <div
         class="wheel-pivot"
-        style="position: absolute; top: 50%; left: calc(-{radius}px + 155px); width: 0; height: 0; transform: rotate({currentAngle}deg);"
+        style:top={pivotTop}
+        style:transform="rotate({currentAngle}deg)"
     >
-        <!-- Decorative ship's helm layer (non-interactive) -->
         <div class="helm-structure" aria-hidden="true">
-            <!-- 1. Uniformly spaced oak spokes & lathe-turned outward handles -->
             {#each Array.from({ length: handleCount }) as _, j}
                 {@const angle = j * (360 / handleCount)}
                 <div
                     class="helm-spoke"
-                    style="width: {radius - RIM_HALF + 3}px; transform: rotate({angle}deg);"
+                    style:width="{radius - RIM_HALF + 3}px"
+                    style:transform="rotate({angle}deg)"
                 ></div>
 
                 <svg
@@ -113,7 +155,7 @@
                     width="140"
                     height="44"
                     viewBox="0 0 140 44"
-                    style="transform: rotate({angle}deg) translateX({radius + RIM_HALF - 3}px);"
+                    style:transform="rotate({angle}deg) translateX({radius + RIM_HALF - 3}px)"
                 >
                     <rect
                         x="0"
@@ -121,7 +163,7 @@
                         width="14"
                         height="30"
                         rx="2.5"
-                        fill="url(#helm-brass)"
+                        fill="url(#{brassGradId})"
                         stroke="#1f1107"
                         stroke-width="1.4"
                     />
@@ -139,7 +181,7 @@
                            C 84 35.5, 80 35.5, 78 31
                            C 72 31, 68 39, 49 39
                            C 30 39, 24 31, 13 31 Z"
-                        fill="url(#helm-handle-wood)"
+                        fill="url(#{woodGradId})"
                         stroke="#1a0e06"
                         stroke-width="1.5"
                         stroke-linejoin="round"
@@ -150,7 +192,7 @@
                         width="5.5"
                         height="17"
                         rx="1.2"
-                        fill="url(#helm-brass)"
+                        fill="url(#{brassGradId})"
                         stroke="#1f1107"
                         stroke-width="1"
                     />
@@ -171,51 +213,43 @@
                 </svg>
             {/each}
 
-            <!-- 2. Inner concentric support ring (sits behind the doubloon badges) -->
             <div
                 class="helm-inner-ring"
-                style="
-                    width: {(radius - INNER_OFFSET + 8) * 2}px;
-                    height: {(radius - INNER_OFFSET + 8) * 2}px;
-                    left: -{radius - INNER_OFFSET + 8}px;
-                    top: -{radius - INNER_OFFSET + 8}px;
-                "
+                style:width="{(radius - INNER_OFFSET + INNER_HALF) * 2}px"
+                style:height="{(radius - INNER_OFFSET + INNER_HALF) * 2}px"
+                style:left="-{radius - INNER_OFFSET + INNER_HALF}px"
+                style:top="-{radius - INNER_OFFSET + INNER_HALF}px"
             ></div>
 
-            <!-- 3. Primary thick oak rim with brass hoops -->
             <div
                 class="helm-rim"
-                style="
-                    width: {(radius + RIM_HALF) * 2}px;
-                    height: {(radius + RIM_HALF) * 2}px;
-                    left: -{radius + RIM_HALF}px;
-                    top: -{radius + RIM_HALF}px;
-                "
+                style:width="{(radius + RIM_HALF) * 2}px"
+                style:height="{(radius + RIM_HALF) * 2}px"
+                style:left="-{radius + RIM_HALF}px"
+                style:top="-{radius + RIM_HALF}px"
             ></div>
 
-            <!-- 4. Central brass-capped hub (off-screen on large radii) -->
             <div class="helm-hub"></div>
         </div>
 
-        <!-- Interactive champion medallions mounted onto the rim -->
-        {#each champions as champ, i}
-            {@const angle = i * (360 / total)}
+        <!-- Virtualized champion medallions locked to the same rotating pivot -->
+        {#each visibleItems as item (item.virtualIndex)}
             <a
-                href="/lol/{encodeURIComponent(champ.alias)}"
+                href="/lol/{encodeURIComponent(item.champ.alias)}"
                 class="wheel-item"
-                style="position: absolute; left: -32px; top: -32px; transform: rotate({angle}deg) translateX({radius}px); pointer-events: auto; text-decoration: none;"
-                onpointerenter={() => (hoveredIndex = i)}
+                style:transform="rotate({item.angle}deg) translateX({side === 'left' ? radius : -radius}px)"
+                onpointerenter={() => (hoveredKey = item.virtualIndex)}
                 onpointerleave={() => {
-                    if (hoveredIndex === i) hoveredIndex = null;
+                    if (hoveredKey === item.virtualIndex) hoveredKey = null;
                 }}
-                onfocus={() => (focusedIndex = i)}
+                onfocus={() => (focusedKey = item.virtualIndex)}
                 onblur={() => {
-                    if (focusedIndex === i) focusedIndex = null;
+                    if (focusedKey === item.virtualIndex) focusedKey = null;
                 }}
             >
                 <ChampionAvatar
-                    champion={champ}
-                    alt={champ.displayName}
+                    champion={item.champ}
+                    alt={item.champ.displayName}
                     size={64}
                     surface="helm"
                 />
@@ -223,13 +257,13 @@
                 <Doubloon size="sm" surface="dark" class="wheel-coin">
                     <span
                         class="coin-val"
-                        class:positive={uiState.displayMode === 'payout' && champ.payout > 0}
-                        class:negative={uiState.displayMode === 'payout' && champ.payout < 0}
+                        class:positive={uiState.displayMode === 'payout' && item.champ.payout > 0}
+                        class:negative={uiState.displayMode === 'payout' && item.champ.payout < 0}
                     >
                         {#if uiState.displayMode === 'payout'}
-                            {champ.payout > 0 ? '+' : ''}{champ.payout}
+                            {item.champ.payout > 0 ? '+' : ''}{item.champ.payout}
                         {:else}
-                            {champ.price}
+                            {item.champ.price}
                         {/if}
                     </span>
                 </Doubloon>
@@ -239,13 +273,77 @@
 </div>
 
 <style>
+    .svg-defs {
+        position: absolute;
+        pointer-events: none;
+    }
+
     .side-wheel-container {
-        mask-image: linear-gradient(to bottom, transparent 5%, black 25%, black 75%, transparent 95%);
-        -webkit-mask-image: linear-gradient(to bottom, transparent 5%, black 25%, black 75%, transparent 95%);
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: calc(var(--inset) + 185px);
+        overflow-x: clip;
+        overflow-y: visible;
+        z-index: 10;
+        pointer-events: none;
+    }
+
+    .side-left {
+        left: 0;
+    }
+
+    .side-right {
+        right: 0;
     }
 
     .wheel-pivot {
+        position: absolute;
+        top: 50%;
+        width: 0;
+        height: 0;
         will-change: transform;
+    }
+
+    .side-left .wheel-pivot {
+        left: calc(var(--radius) * -1 + var(--inset));
+    }
+
+    .side-right .wheel-pivot {
+        right: calc(var(--radius) * -1 + var(--inset));
+    }
+
+    .side-right .wheel-item :global(.wheel-coin) {
+        left: 100%;
+        right: auto;
+        margin-left: 14px;
+        margin-right: 0;
+    }
+
+    .wheel-item :global(.wheel-coin) {
+        position: absolute;
+        right: 100%;
+        top: 50%;
+        transform: translateY(-50%);
+        margin-right: 12px;
+        pointer-events: none;
+    }
+
+    .side-right .wheel-item :global(.wheel-coin) {
+        left: 100%;
+        right: auto;
+        margin-left: 12px;
+        margin-right: 0;
+    }
+
+    /* Larger, easier-to-read coin resting flush on the oak ring */
+    .wheel-item :global(.wheel-coin .doubloon) {
+        --coin-min-w: 72px;
+        --coin-h: 48px;
+        --coin-pad-x: 0.95rem;
+        --coin-font: 1.45rem;
+        --rim-inset: 4px;
+        filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.85));
     }
 
     /* --- Ship's Helm Structure --- */
@@ -296,14 +394,17 @@
         position: absolute;
         box-sizing: border-box;
         border-radius: 50%;
-        border: 16px solid #3f2614;
+        border: 72px solid #3f2614;
         z-index: 2;
         box-shadow:
-            inset 0 0 0 1.5px #190d05,
-            inset 0 0 0 3.5px #8e6b29,
-            0 0 0 1.5px #190d05,
-            0 0 0 3.5px #8e6b29,
-            0 0 10px 2px rgba(0, 0, 0, 0.55);
+            inset 0 0 0 2px #190d05,
+            inset 0 0 0 5px #8e6b29,
+            inset 0 0 0 7px #190d05,
+            inset 0 0 16px 6px rgba(0, 0, 0, 0.6),
+            0 0 0 2px #190d05,
+            0 0 0 5px #8e6b29,
+            0 0 0 7px #190d05,
+            0 0 12px 4px rgba(0, 0, 0, 0.6);
     }
 
     .helm-spoke {
@@ -379,11 +480,15 @@
     /* --- Interactive Champion Medallions --- */
     .wheel-item {
         position: absolute;
+        left: -32px;
+        top: -32px;
         width: 64px;
         height: 64px;
         color: inherit;
         z-index: 5;
-        transition: filter 0.2s ease, transform 0.2s ease;
+        pointer-events: auto;
+        text-decoration: none;
+        transition: filter 0.2s ease;
         cursor: pointer;
     }
 
@@ -392,37 +497,7 @@
         z-index: 15;
     }
 
-    .wheel-item:hover .champion-avatar {
-        transform: scale(1.14);
-        border-color: #f0cf73;
-    }
-
-    .wheel-item :global(.wheel-coin) {
-        position: absolute;
-        right: 100%;
-        top: 50%;
-        transform: translateY(-50%);
-        margin-right: 12px;
-        pointer-events: none;
-    }
-
-    .wheel-item :global(.wheel-coin .doubloon.size-sm) {
-        --coin-min-w: 50px;
-        --coin-h: 32px;
-        --coin-pad-x: 0.5rem;
-        --coin-font: 1.15rem;
-        --depth-x: -3px;
-        --depth-y: 2px;
-        filter: drop-shadow(-2px 3px 3px rgba(0, 0, 0, 0.72));
-    }
-
-    .wheel-item:hover :global(.wheel-coin .doubloon) {
-        transform: rotate(-6deg);
-    }
-
-    .wheel-item:hover :global(.wheel-coin .doubloon::before) {
-        transform: rotate(6deg) translate(var(--depth-x), var(--depth-y)) rotate(-6deg);
-    }
+    
 
     .coin-val {
         white-space: nowrap;
@@ -437,7 +512,9 @@
         color: #6e1111;
     }
 
-    @media (max-width: 1000px) {
-        .desktop-only { display: none !important; }
+    @media (max-width: 1280px) {
+        .desktop-only {
+            display: none !important;
+        }
     }
 </style>

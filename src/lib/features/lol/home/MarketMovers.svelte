@@ -170,11 +170,11 @@
     }
 
     .momentum-panel :global(.mover-parchment .parchment-title) {
-        text-align: center;
-        font-size: 1.75rem;
-        margin: 0 0 0.85rem;
-        padding-bottom: 0.5rem;
-        border-bottom: 1px solid rgba(58, 34, 16, 0.32);
+        font-size: 1.85rem;
+    }
+
+    .momentum-panel :global(.mover-parchment .ink-divider) {
+        margin: 0.75rem 0 0.85rem;
     }
 
     .mover-list {
@@ -222,10 +222,6 @@
     /* Spin the coin whenever the user hovers anywhere on the row */
     .mover-row:hover :global(.mover-coin .doubloon) {
         transform: rotate(-6deg);
-    }
-
-    .mover-row:hover :global(.mover-coin .doubloon::before) {
-        transform: rotate(6deg) translate(var(--depth-x), var(--depth-y)) rotate(-6deg);
     }
 
     .coin-val {

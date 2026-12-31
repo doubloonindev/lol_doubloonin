@@ -18,7 +18,7 @@
     ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, TimeScale);
 
     let {
-        title = 'Asset History',
+        title = '',
         priceData = [],
         payoutData = [],
         priceKey = 'price',

@@ -1,21 +1,29 @@
 <script lang="ts">
     import type { Snippet } from 'svelte';
     import '@fontsource/eb-garamond/400.css';
-import '@fontsource/eb-garamond/700.css';
+    import '@fontsource/eb-garamond/700.css';
 
     let {
         title,
+        subtitle,
+        divider = true,
         padding = 'md',
         variant = 1,
         class: className = '',
+        headerRight,
         children
     }: {
         title?: string;
+        subtitle?: string;
+        divider?: boolean;
         padding?: 'sm' | 'md' | 'lg';
         variant?: 1 | 2 | 3;
         class?: string;
+        headerRight?: Snippet;
         children?: Snippet;
     } = $props();
+
+    let hasHeader = $derived(Boolean(title || subtitle || headerRight));
 </script>
 
 <article class="parchment-wrap {className}">
@@ -26,8 +34,27 @@ import '@fontsource/eb-garamond/700.css';
     ></div>
 
     <div class="parchment-content pad-{padding}">
-        {#if title}
-            <h2 class="parchment-title">{title}</h2>
+        {#if hasHeader}
+            <header class="parchment-header">
+                <div class="parchment-title-block">
+                    {#if title}
+                        <h2 class="parchment-title">{title}</h2>
+                    {/if}
+                    {#if subtitle}
+                        <p class="parchment-subtitle">{subtitle}</p>
+                    {/if}
+                </div>
+
+                {#if headerRight}
+                    <div class="parchment-header-right">
+                        {@render headerRight()}
+                    </div>
+                {/if}
+            </header>
+
+            {#if divider}
+                <hr class="ink-divider" />
+            {/if}
         {/if}
 
         {@render children?.()}
@@ -87,23 +114,69 @@ import '@fontsource/eb-garamond/700.css';
         padding: 3.5rem 3.25rem 4rem;
     }
 
+    .parchment-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1.5rem;
+    }
+
+    .parchment-title-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .parchment-header-right {
+        flex-shrink: 0;
+    }
+
     .parchment-title {
-        margin: 0 0 1rem;
+        margin: 0;
         font-family: 'Pirata One', Georgia, serif;
-        font-size: clamp(1.75rem, 3vw, 2.4rem);
+        font-size: clamp(1.75rem, 3vw, 2.35rem);
         font-weight: normal;
-        letter-spacing: 0.03em;
-        line-height: 1.1;
+        letter-spacing: 0.04em;
+        line-height: 1.05;
         color: #2b180a;
     }
 
-    .parchment-content :global(p) {
+    .parchment-subtitle {
+        margin: 0;
+        font-family: 'IM Fell English', 'EB Garamond', Georgia, serif;
+        font-style: italic;
+        font-size: 1.05rem;
+        line-height: 1.35;
+        color: #543218;
+    }
+
+    .ink-divider {
+        border: 0;
+        height: 2px;
+        margin: 1.25rem 0 1.4rem;
+        background: linear-gradient(
+            90deg,
+            transparent,
+            rgba(74, 42, 16, 0.55) 15%,
+            rgba(74, 42, 16, 0.55) 85%,
+            transparent
+        );
+    }
+
+    .parchment-content :global(p:not(.parchment-subtitle)) {
         margin: 0 0 0.85rem;
         font-size: 1.15rem;
         line-height: 1.6;
     }
 
-    .parchment-content :global(p:last-child) {
+    .parchment-content :global(p:not(.parchment-subtitle):last-child) {
         margin-bottom: 0;
+    }
+
+    @media (max-width: 600px) {
+        .parchment-header {
+            flex-direction: column;
+            align-items: flex-start;
+        }
     }
 </style>

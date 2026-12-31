@@ -1,29 +1,34 @@
-<!-- src/lib/features/eve/PreviousCampaigns.svelte -->
 <script lang="ts">
     import InsurgencyCard from './InsurgencyCard.svelte';
     import Parchment from '$lib/components/pirate/Parchment.svelte';
 
     let { campaigns = [] }: { campaigns?: any[] } = $props();
 
-    let pastCampaigns = $derived(
-        campaigns
-            .filter((c) => String(c.status ?? '').toUpperCase() !== 'ACTIVE')
-            .sort(
-                (a, b) =>
-                    new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime()
-            )
-    );
+    const sortByNewest = (a: any, b: any) => {
+        const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return bTime - aTime || Number(b.campaign_id ?? 0) - Number(a.campaign_id ?? 0);
+    };
 
+    // Skip index 0 for each faction since the latest campaign is always featured at the top
     let guristasPast = $derived(
-        pastCampaigns.filter((c) => Number(c.pirate_faction_id) === 500010)
+        campaigns
+            .filter((c) => Number(c.pirate_faction_id) === 500010)
+            .sort(sortByNewest)
+            .slice(1)
     );
 
     let angelPast = $derived(
-        pastCampaigns.filter((c) => Number(c.pirate_faction_id) === 500011)
+        campaigns
+            .filter((c) => Number(c.pirate_faction_id) === 500011)
+            .sort(sortByNewest)
+            .slice(1)
     );
+
+    let hasPastCampaigns = $derived(guristasPast.length > 0 || angelPast.length > 0);
 </script>
 
-{#if pastCampaigns.length > 0}
+{#if hasPastCampaigns}
     <section class="previous-campaigns" aria-label="Previous Insurgency Campaigns">
         <div class="section-header">
             <h2>Previous Campaigns</h2>

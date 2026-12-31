@@ -2,12 +2,121 @@
 import type { PageServerLoad } from './$types';
 import { getChampionIconSrc } from '$lib/types/lol';
 
+type GlobalPlayer = {
+    puuid: string;
+    name: string;
+    region?: string;
+    points: number;
+    kills: number;
+    deaths: number;
+    assists: number;
+    wins: number;
+    losses: number;
+    topChampion: string;
+    topChampionPoints: number;
+    championCount: number;
+};
+
+type GlobalTeam = {
+    name: string;
+    points: number;
+    topChampion: string;
+    topChampionPoints: number;
+    championCount: number;
+};
+
+function buildGlobalContributors(champRows: any[], limit = 5) {
+    const playerMap = new Map<string, GlobalPlayer>();
+    const teamMap = new Map<string, GlobalTeam>();
+
+    for (const champ of champRows ?? []) {
+        const champLabel = champ.champion_alias || champ.champion_name || 'Unknown';
+
+        if (Array.isArray(champ.top_players)) {
+            for (const p of champ.top_players) {
+                const key = p.puuid || p.name;
+                if (!key) continue;
+
+                const pts = Number(p.points ?? 0);
+                const existing = playerMap.get(key);
+
+                if (existing) {
+                    existing.points += pts;
+                    existing.kills += Number(p.kills ?? 0);
+                    existing.deaths += Number(p.deaths ?? 0);
+                    existing.assists += Number(p.assists ?? 0);
+                    existing.wins += Number(p.wins ?? 0);
+                    existing.losses += Number(p.losses ?? 0);
+                    existing.championCount += 1;
+                    if (pts > existing.topChampionPoints) {
+                        existing.topChampion = champLabel;
+                        existing.topChampionPoints = pts;
+                    }
+                } else {
+                    playerMap.set(key, {
+                        puuid: key,
+                        name: p.name ?? 'Unknown',
+                        region: p.region,
+                        points: pts,
+                        kills: Number(p.kills ?? 0),
+                        deaths: Number(p.deaths ?? 0),
+                        assists: Number(p.assists ?? 0),
+                        wins: Number(p.wins ?? 0),
+                        losses: Number(p.losses ?? 0),
+                        topChampion: champLabel,
+                        topChampionPoints: pts,
+                        championCount: 1
+                    });
+                }
+            }
+        }
+
+        if (Array.isArray(champ.top_teams)) {
+            for (const t of champ.top_teams) {
+                const name = t.name;
+                if (!name) continue;
+
+                const pts = Number(t.points ?? 0);
+                const existing = teamMap.get(name);
+
+                if (existing) {
+                    existing.points += pts;
+                    existing.championCount += 1;
+                    if (pts > existing.topChampionPoints) {
+                        existing.topChampion = champLabel;
+                        existing.topChampionPoints = pts;
+                    }
+                } else {
+                    teamMap.set(name, {
+                        name,
+                        points: pts,
+                        topChampion: champLabel,
+                        topChampionPoints: pts,
+                        championCount: 1
+                    });
+                }
+            }
+        }
+    }
+
+    return {
+        globalTopPlayers: Array.from(playerMap.values())
+            .sort((a, b) => b.points - a.points)
+            .slice(0, limit),
+        globalTopTeams: Array.from(teamMap.values())
+            .sort((a, b) => b.points - a.points)
+            .slice(0, limit)
+    };
+}
+
 export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } }) => {
     setHeaders({ 'cache-control': 'public, max-age=60' });
 
-    // ✨ CHANGED: Fetch from lol.matches instead of queue logs
     const [aggRes, priceRes, movers1dRes, movers7dRes, movers30dRes, recentMatchesRes] = await Promise.all([
-        supabase.schema('lol').from('champion_market_30d_aggregated').select('champion_id, champion_name, champion_alias, payout, sma_30d_pro, sma_30d_ladder'),
+        supabase
+            .schema('lol')
+            .from('champion_market_30d_aggregated')
+            .select('champion_id, champion_name, champion_alias, payout, sma_30d_pro, sma_30d_ladder, top_players, top_teams'),
         supabase.schema('public').from('market_assets').select('external_id, current_price').eq('category', 'lol_champion'),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 24 }),
         supabase.schema('lol').rpc('get_market_movers', { p_hours_back: 168 }),
@@ -19,7 +128,6 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             .limit(5)
     ]);
 
-    // ✨ NEW: Catch and log any hidden Supabase errors for the matches query
     if (recentMatchesRes.error) {
         console.error('❌ Error fetching recent matches:', recentMatchesRes.error.message);
     }
@@ -30,11 +138,14 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
             movers1D: { topGainers: [], biggestLosers: [] },
             movers7D: { topGainers: [], biggestLosers: [] },
             movers30D: { topGainers: [], biggestLosers: [] },
-            initialMatches: []
+            initialMatches: [],
+            globalTopPlayers: [],
+            globalTopTeams: []
         };
     }
 
     const data = aggRes.data;
+    const { globalTopPlayers, globalTopTeams } = buildGlobalContributors(data, 5);
     const prices = priceRes.data || [];
     const priceMap = new Map(prices.map(p => [parseInt(p.external_id, 10), p.current_price]));
 
@@ -90,6 +201,8 @@ export const load: PageServerLoad = async ({ setHeaders, locals: { supabase } })
         movers1D: processMovers(movers1dRes.data || []),
         movers7D: processMovers(movers7dRes.data || []),
         movers30D: processMovers(movers30dRes.data || []),
-        initialMatches: recentMatchesRes.data || [] // ✨ NEW: Pass recent matches to frontend
+        initialMatches: recentMatchesRes.data || [],
+        globalTopPlayers,
+        globalTopTeams
     };
 };

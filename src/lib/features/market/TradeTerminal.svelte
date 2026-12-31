@@ -72,22 +72,20 @@
 </script>
 
 <div class="trade-console">
-    <Parchment padding="md" variant={2}>
-        <div class="terminal-header">
-            <div class="title-block">
-                <h3 class="terminal-title">Trade Ledger</h3>
-                <p class="terminal-subtitle">Settle yer shares in Doubloons</p>
-            </div>
-
+    <Parchment
+        padding="md"
+        variant={2}
+        title="Trade Ledger"
+        subtitle="Settle yer shares in Doubloons"
+    >
+        {#snippet headerRight()}
             <Doubloon
                 value={price}
                 label="Current Price"
                 size="md"
                 surface="parchment"
             />
-        </div>
-
-        <hr class="ink-divider" />
+        {/snippet}
 
         {#if showStatusBox}
             <div class="portfolio-status">
@@ -226,52 +224,7 @@
 <style>
     .trade-console {
         margin-top: 2.5rem;
-        --font-display: 'Cinzel Decorative', 'Pirata One', Georgia, serif;
         --font-numeral: 'Cinzel', 'Crimson Pro', 'IM Fell English', Georgia, serif;
-    }
-
-    .terminal-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1.5rem;
-    }
-
-    .title-block {
-        display: flex;
-        flex-direction: column;
-        gap: 0.25rem;
-    }
-
-    .terminal-title {
-        margin: 0;
-        font-family: var(--font-display);
-        font-size: clamp(1.75rem, 3vw, 2.25rem);
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        line-height: 1.05;
-        color: #2b180a;
-    }
-
-    .terminal-subtitle {
-        margin: 0;
-        font-family: 'IM Fell English', Georgia, serif;
-        font-style: italic;
-        font-size: 1.05rem;
-        color: #543218;
-    }
-
-    .ink-divider {
-        border: 0;
-        height: 2px;
-        margin: 1.25rem 0 1.4rem;
-        background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(74, 42, 16, 0.55) 15%,
-            rgba(74, 42, 16, 0.55) 85%,
-            transparent
-        );
     }
 
     .portfolio-status {
@@ -299,7 +252,7 @@
         background: rgba(74, 42, 16, 0.28);
     }
 
-   .negative-coin :global(.emblem) {
+    .negative-coin :global(.emblem) {
         color: #6e0d09;
     }
 
@@ -408,11 +361,6 @@
     }
 
     @media (max-width: 600px) {
-        .terminal-header {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-
         .status-divider {
             display: none;
         }

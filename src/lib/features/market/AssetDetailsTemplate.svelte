@@ -103,7 +103,7 @@
     <div class="charts-container">
         <div class="chart-block">
             <OneChart
-                title={chartTitle}
+                //title={chartTitle}
                 priceData={priceHistory}
                 payoutData={payoutHistory}
                 {priceKey}

@@ -18,6 +18,22 @@
     let empires = $derived([layout.top, layout.bottom]);
     let pirate = $derived(layout.pirate);
     let aspect = $derived(layout.side === 'left' ? 'xMinYMid meet' : 'xMaxYMid meet');
+
+    let pirateSubtitle = $derived.by(() => {
+        if (pirate.status === 'PIRATE_VICTORY') {
+            return `victory • ${pirate.corruption} corrupted`;
+        }
+        if (pirate.status === 'ANTI_PIRATE_VICTORY') {
+            return 'suppressed';
+        }
+        if (pirate.status === 'NO_WINNER') {
+            return 'no winner';
+        }
+        if (pirate.status === 'FORECAST') {
+            return formatForecastRemaining(pirate.startedAt, now);
+        }
+        return `${pirate.corruption} corrupted`;
+    });
 </script>
 
 <div class="warzone-half">
@@ -103,15 +119,11 @@
                     x="0"
                     y="12"
                     text-anchor="middle"
-                    fill={pirate.subFill}
+                    fill={pirate.status === 'ANTI_PIRATE_VICTORY' ? '#FCA5A5' : pirate.subFill}
                     dominant-baseline="top"
                     class="map-text pirate-sub"
                 >
-                    {pirate.status === 'PIRATE_VICTORY'
-                        ? `victory • ${pirate.corruption} corrupted`
-                        : pirate.status === 'FORECAST'
-                          ? formatForecastRemaining(pirate.startedAt, now)
-                          : `${pirate.corruption} corrupted`}
+                    {pirateSubtitle}
                 </text>
                 <foreignObject x="-180" y="28" width="360" height="84" class="coin-fo">
                     <div class="coin-row-inline">
@@ -134,7 +146,7 @@
         min-width: 0;
     }
 
-   .warzone-svg {
+    .warzone-svg {
         display: block;
         width: 100%;
         height: clamp(680px, 72vw, 1020px);

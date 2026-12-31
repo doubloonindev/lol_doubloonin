@@ -37,11 +37,13 @@
 
 {#if players && players.length > 0}
     <section class="contributors-section" aria-label="Top Ladder Players">
-        <Parchment padding="md" variant={1} class="contributors-parchment">
-            <div class="section-header">
-                <h3>Top Ladder Players</h3>
-            </div>
-
+        <Parchment
+            padding="md"
+            variant={1}
+            title="Top Ladder Players"
+            subtitle="Highest-scoring solo queue pilots over the last 30 days"
+            class="contributors-parchment"
+        >
             <div class="cards-list">
                 {#each players as player, i}
                     {@const rId = formatRiotId(player.name)}
@@ -97,11 +99,13 @@
 
 {#if teams && teams.length > 0}
     <section class="contributors-section" aria-label="Top Pro Teams">
-        <Parchment padding="md" variant={3} class="contributors-parchment">
-            <div class="section-header">
-                <h3>Top Pro Teams</h3>
-            </div>
-
+        <Parchment
+            padding="md"
+            variant={3}
+            title="Top Pro Teams"
+            subtitle="Organizations driving pro stage picks, bans, and wins"
+            class="contributors-parchment"
+        >
             <div class="cards-list">
                 {#each teams as team, i}
                     {@const isExpanded = expandedTeamIndex === i}
@@ -196,29 +200,10 @@
 <style>
     .contributors-section {
         width: 100%;
-        margin-top: 2rem;
-        --header-ink: #241307;
+        margin-top: 2.5rem;
         --row-ink: #f8ead2;
         --row-muted: #d6be96;
         --row-gold: #f5cf76;
-    }
-
-    .section-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 2px solid rgba(36, 19, 7, 0.45);
-        padding-bottom: 0.7rem;
-        margin-bottom: 1rem;
-    }
-
-    .section-header h3 {
-        margin: 0;
-        font-family: 'EB Garamond', Georgia, serif;
-        font-size: 1.35rem;
-        font-weight: 700;
-        letter-spacing: 0.04em;
-        color: var(--header-ink);
     }
 
     .cards-list {

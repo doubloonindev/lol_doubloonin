@@ -3,12 +3,21 @@
     import MarketArch from "$lib/features/lol/home/MarketArch.svelte";
     import SearchBar from "$lib/features/lol/home/SearchBar.svelte";
     import MarketMovers from "$lib/features/lol/home/MarketMovers.svelte";
-    import LiveMatchFeed from "$lib/features/lol/home/LiveMatchFeed.svelte";
+    // import LiveMatchFeed from "$lib/features/lol/home/LiveMatchFeed.svelte";
     import type { PageData } from "./$types";
+    import GlobalTopContributors from "$lib/features/lol/home/GlobalTopContributors.svelte";
 
     let { data }: { data: PageData } = $props();
 
     let searchQuery = $state("");
+
+    let positiveChamps = $derived(
+        data.marketChamps.filter((c) => (c.payout ?? 0) >= 0)
+    );
+
+    let negativeChamps = $derived(
+        data.marketChamps.filter((c) => (c.payout ?? 0) < 0)
+    );
 
     let searchResults = $derived(
         data.marketChamps.filter((c) =>
@@ -24,12 +33,6 @@
     <div class="dashboard-core">
         <h1>League of Legends</h1>
 
-        <!-- <LiveMatchFeed initialMatches={data.initialMatches} /> -->
-
-        {#if !searchQuery}
-            <MarketArch champions={data.marketChamps} />
-        {/if}
-
         <SearchBar bind:searchQuery={searchQuery} />
 
         {#if !searchQuery}
@@ -38,6 +41,21 @@
                 movers7D={data.movers7D}
                 movers30D={data.movers30D}
             />
+
+            <section class="wheels-stage" aria-label="Champion Payout Wheels">
+                <MarketArch
+                    champions={positiveChamps}
+                    side="left"
+                    pivotTop="42%"
+                    inset="clamp(220px, 24vw, 380px)"
+                />
+                <MarketArch
+                    champions={negativeChamps}
+                    side="right"
+                    pivotTop="58%"
+                    inset="clamp(220px, 24vw, 380px)"
+                />
+            </section>
         {:else}
             <div class="search-results">
                 {#each searchResults as champ (champ.id)}
@@ -53,6 +71,11 @@
                 {/if}
             </div>
         {/if}
+
+        <GlobalTopContributors
+            players={data.globalTopPlayers}
+            teams={data.globalTopTeams}
+        />
     </div>
 </div>
 
@@ -65,6 +88,7 @@
     }
 
     .market-dashboard {
+        position: relative;
         width: 100%;
         box-sizing: border-box;
         font-family: system-ui, -apple-system, sans-serif;
@@ -76,16 +100,9 @@
         min-height: calc(100vh - 80px);
     }
 
-    /* Keeps at least 335px clear on the left for the shifted wheel (313px handle tip + 22px gap) */
-    @media (min-width: 1001px) {
-        .market-dashboard {
-            padding-left: clamp(20px, calc(1390px - 100vw), 335px);
-        }
-    }
-
     .dashboard-core {
         width: 100%;
-        max-width: 700px;
+        max-width: 1200px;
         text-align: center;
         margin-top: 2vh;
     }
@@ -97,7 +114,17 @@
         color: #f1e0c6;
         font-family: Georgia, serif;
         letter-spacing: 2px;
-        text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .wheels-stage {
+        position: relative;
+        width: 100vw;
+        margin-left: calc(50% - 50vw);
+        height: 115vh;
+        min-height: 820px;
+        margin-top: 2rem;
+        margin-bottom: 2rem;
     }
 
     .search-results {
@@ -115,5 +142,11 @@
         color: #8d7b68;
         font-style: italic;
         font-size: 1.1rem;
+    }
+
+    @media (max-width: 1280px) {
+        .wheels-stage {
+            display: none;
+        }
     }
 </style>
