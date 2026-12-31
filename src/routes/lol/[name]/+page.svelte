@@ -3,6 +3,8 @@
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
     import TopContributors from '$lib/features/lol/details/TopContributors.svelte';
     import ChampionAvatar from '$lib/components/lol/ChampionAvatar.svelte';
+    import type { AssetMetric } from '$lib/types/market';
+    import { formatDoubloonRate } from '$lib/utils/format';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -13,8 +15,24 @@
         splashUrl: data.champion.splash,
         price: data.champion.price,
         accentColor: '#d4af37',
-        payout: data.champion.payout
+        metrics: [
+            {
+                label: 'Daily Payout',
+                value: formatDoubloonRate(data.champion.payout ?? 0, 0),
+                negative: (data.champion.payout ?? 0) < 0,
+                variant: 2
+            }
+        ] satisfies AssetMetric[]
     });
+
+    let metrics = $derived<AssetMetric[]>([
+    {
+        label: 'Daily Payout',
+        value: formatDoubloonRate(data.champion.payout ?? 0, 0),
+        negative: (data.champion.payout ?? 0) < 0,
+        variant: 2
+    }
+]);
 </script>
 
 <AssetDetailsTemplate

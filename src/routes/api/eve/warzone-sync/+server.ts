@@ -447,6 +447,12 @@ export async function GET({ request }: RequestEvent) {
                     const rate = dailyRate.get(factionId) || 0;
                     return rate > 0 ? ` *(+${fmt(rate)}/day)*` : '';
                 };
+                const progressLine = (ins: typeof angel) => {
+                    const corr = ins.corrThresh ? `${ins.corrScore}/${ins.corrThresh}` : `${ins.corrScore}`;
+                    const supp = ins.suppThresh ? `${ins.suppScore}/${ins.suppThresh}` : `${ins.suppScore}`;
+                    const stateTag = ins.state && ins.state !== 'ACTIVE' ? ` *(${ins.state})*` : '';
+                    return `**Corruption:** ${corr} • **Suppression:** ${supp}${stateTag}`;
+                };
 
                 await sendDiscordAlert({
                     channel: 'eve',
@@ -457,6 +463,7 @@ export async function GET({ request }: RequestEvent) {
                         {
                             name: `Angel Cartel Pot: ${fmt(angelTotal)} doubs`,
                             value:
+                                `${progressLine(angel)}\n` +
                                 `**Amarr Empire:** ${fmt(amarrStolen)} doubs${rateStr(FACTIONS.AMARR)}\n` +
                                 `**Minmatar Republic:** ${fmt(minmatarStolen)} doubs${rateStr(FACTIONS.MINMATAR)}`,
                             inline: false
@@ -464,6 +471,7 @@ export async function GET({ request }: RequestEvent) {
                         {
                             name: `Guristas Pirates Pot: ${fmt(guristasTotal)} doubs`,
                             value:
+                                `${progressLine(guristas)}\n` +
                                 `**Caldari State:** ${fmt(caldariStolen)} doubs${rateStr(FACTIONS.CALDARI)}\n` +
                                 `**Gallente Federation:** ${fmt(gallenteStolen)} doubs${rateStr(FACTIONS.GALLENTE)}`,
                             inline: false

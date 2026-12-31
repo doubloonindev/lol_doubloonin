@@ -1,8 +1,55 @@
-In sync_user_yield(p_user_id):
-When updating user_holdings, add hd.delta_earned into accrued_pending_yield as well as updating entry_index and user_wallets.pending_payout.
+To build public trader profiles tied to an editable name (e.g., `/trader/[username]`), there are four main pieces to think through: **database uniqueness**, **safe public data access**, **route/component reuse**, and **linking from the leaderboard**.
 
-In claim_yield():
-After sweeping v_claimed_int out of user_wallets.pending_payout, proportionally (or FIFO/LIFO) deduct the claimed amount from user_holdings.accrued_pending_yield so per-asset coins return to 0 after a claim instead of staying stuck at -79.97.
+---
 
-In src/routes/me/+page.server.ts:
-Compute each holding's chest amount as h.accrued_pending_yield + holdingEarned (after any escrow offset), and only emit Settled Positions if residualPending represents actual unattributed wallet balance from a fully-sold asset (for example, if you also store a settled_pending_yield column on user_wallets when a holding row is deleted on full sell).
+## 1. Making Editable Names Safe for URLs
+
+Because users can change their name on `/me`, you need to guard against duplicates, broken URLs, and casing issues:
+
+* **Case-insensitive uniqueness:** In Supabase, add a unique index on the lowercase version of the name column so `"Blackbeard"` and `"blackbeard"` can't both exist:
+```sql
+CREATE UNIQUE INDEX unique_username_lower ON public.user_wallets (LOWER(username));
+
+```
+
+
+* **Character rules:** When a user saves their name on `/me`, validate it (e.g., 3–24 characters, letters, numbers, spaces, hyphens, underscores) and trim whitespace. If you allow spaces, use `encodeURIComponent(username)` in links and decode it in `+page.server.ts`, or store a separate URL-safe `slug` column (e.g., `captain-jack`) alongside the display name.
+* **Handling renames:** For now, it's totally fine if an old URL 404s after a rename—the leaderboard will always link to their current name. If you ever want old links to keep working later, you can add a small `username_redirects` table that returns a `301` redirect to the new name.
+* **Guests / unnamed users:** Make sure every user on the leaderboard either has a default unique handle (like `Pirate_8421`) or that rows without a username simply aren't clickable.
+
+---
+
+## 2. Exposing Public Data Safely (Supabase RLS)
+
+Your `/me` page likely queries tables using `auth.uid() = user_id`. A public profile page needs to read *another* user's data without accidentally exposing private fields (email, auth flags, internal IDs).
+
+The cleanest approach in Supabase is a **Postgres RPC function** (e.g., `get_public_trader_profile(p_username text)`) or a **public SQL view** that:
+
+1. Looks up the user where `LOWER(username) = LOWER(p_username)`.
+2. Returns *only* public fields: `username`, `balance`, `net_worth`, `daily_yield`, `rank`, `created_at`, and their current `user_holdings` (joined with `market_assets` for prices/names).
+3. Optionally returns their last 10–20 trades (letting players see what top traders are buying/selling is usually a great feature for a market game).
+
+Using an RPC with `SECURITY DEFINER` (or a dedicated view) means you don't have to loosen your Row Level Security policies on raw user tables.
+
+---
+
+## 3. Route & Component Reuse (SvelteKit)
+
+Create `src/routes/trader/[username]/+page.server.ts` and `+page.svelte`:
+
+* **In `+page.server.ts`:** Call your public profile query with `params.username`. If nothing comes back, `throw error(404, 'Trader not found')`. Also check `safeGetSession()` so you know if `isOwnProfile` is true (if they're viewing their own public page, you can show a subtle `"Edit on /me"` button in the header).
+* **In `+page.svelte`:** You already have the building blocks from `/me` and the asset pages:
+* **Header:** A `Parchment` banner with their username, leaderboard rank badge, and a `"← Back to Leaderboard"` `PirateButton` (just like `AssetHeader`).
+* **Headline Stats:** A row of `Doubloon` coins for **Net Worth**, **Liquid Balance**, and **Daily Yield**.
+* **Portfolio Holdings:** Reuse your existing `LedgerRow.svelte` to list what they own—each row can still link directly to the LoL champion or EVE faction detail page.
+* **What to leave out:** No username editor, no guest-upgrade banners, no chest/claim buttons, and no private account controls.
+
+
+
+---
+
+## 4. Wiring Up the Leaderboard
+
+Once the route exists, update your leaderboard rows to link to `/trader/{encodeURIComponent(trader.username)}`. If the leaderboard already uses `LedgerRow.svelte`, you can just pass `href` directly.
+
+Do you already have a `username` column on `user_wallets` (or a separate `profiles` table), and do you want other players to see a trader's **holdings only**, or their **recent trade history** as well?

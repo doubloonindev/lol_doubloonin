@@ -21,7 +21,7 @@
 </script>
 
 <div class="warzone-half">
-    <svg viewBox="0 -140 800 1280" preserveAspectRatio={aspect} class="warzone-svg overflow-visible">
+    <svg viewBox="0 -140 800 1440" preserveAspectRatio={aspect} class="warzone-svg">
         <!-- LAYER 1: Territory Circles -->
         {#each empires as emp (emp.name)}
             <a href={emp.href} class="faction-link" aria-label={emp.ariaLabel}>
@@ -134,10 +134,11 @@
         min-width: 0;
     }
 
-    .warzone-svg {
+   .warzone-svg {
         display: block;
         width: 100%;
         height: clamp(680px, 72vw, 1020px);
+        overflow: visible;
     }
 
     .empire-faction {

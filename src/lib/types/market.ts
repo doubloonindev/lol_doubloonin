@@ -1,5 +1,13 @@
 export type GameId = 'lol' | 'eve';
 
+// src/lib/types/market.ts
+export interface AssetMetric {
+    label: string;
+    value: string;
+    negative?: boolean;
+    variant?: 1 | 2 | 3 | 4;
+}
+
 export interface MarketAsset {
     id: string | number;
     game: GameId;
@@ -7,8 +15,7 @@ export interface MarketAsset {
     splashUrl: string;
     price: number;
     accentColor?: string;
-    payout?: number | null;
-    payoutLabel?: string; // optional, useful if EVE pirates use "Stolen / share"
+    metrics?: AssetMetric[];
 }
 
 export interface UserFinance {

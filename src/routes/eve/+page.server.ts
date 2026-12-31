@@ -11,10 +11,10 @@ export const load: PageServerLoad = async ({ locals: { supabase } }) => {
             .schema('eve')
             .from('campaign_escrows')
             .select(
-                'campaign_id, pirate_faction_id, fob_system_name, status, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, victim_breakdown, created_at'
+                'campaign_id, pirate_faction_id, fob_system_name, status, accumulated_dbln, caldari_dbln, gallente_dbln, amarr_dbln, minmatar_dbln, victim_breakdown, created_at, settled_at'
             )
             .order('created_at', { ascending: false })
-            .limit(6),
+            .limit(12),
 
         supabase
             .from('market_assets')

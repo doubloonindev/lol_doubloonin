@@ -119,4 +119,8 @@
         position: relative;
         z-index: 10;
     }
+
+    svg {
+    overflow: visible;
+}
 </style>

@@ -24,10 +24,10 @@
         priceColor?: string;
         payoutColor?: string;
 
-        // Game-specific UI slots (Svelte 5 Snippets)
-        avatar: Snippet;
+       avatar: Snippet;
         headerExtra?: Snippet;
         aboveChart?: Snippet;
+        terminalExtra?: Snippet;
         belowTerminal?: Snippet;
     }
 
@@ -48,6 +48,7 @@
         avatar,
         headerExtra,
         aboveChart,
+        terminalExtra,
         belowTerminal
     }: Props = $props();
 
@@ -121,9 +122,10 @@
         bind:userBalance
         bind:sharesOwned
         bind:avgBuyPrice
+        metrics={asset.metrics}
+        extraStatus={terminalExtra}
         {isLoggedIn}
         {form}
-        payout={asset.payout}
     />
 
     <!-- Game-specific footer panels (TopContributors for LoL, Warzone/Escrow breakdown for EVE) -->

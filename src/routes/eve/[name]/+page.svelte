@@ -2,14 +2,12 @@
 <script lang="ts">
     import type { PageData, ActionData } from './$types';
     import AssetDetailsTemplate from '$lib/features/market/AssetDetailsTemplate.svelte';
-    import FactionHeader from '$lib/features/eve/details/FactionHeader.svelte';
     import PirateCampaignHistory from '$lib/features/eve/details/PirateCampaignHistory.svelte';
-    import Doubloon from '$lib/components/pirate/Doubloon.svelte';
-    import { formatDoubloonRate } from '$lib/utils/format';
+    import type { AssetMetric } from '$lib/types/market';
+    import { formatDoubloonRate, formatDoubloons } from '$lib/utils/format';
 
     let { data, form }: { data: PageData; form: ActionData } = $props();
 
-    // Fallback faction accent colors if not provided directly by the DB/loader
     const FACTION_COLORS: Record<number, string> = {
         500001: '#38bdf8', // Caldari State
         500002: '#ef4444', // Minmatar Republic
@@ -23,13 +21,41 @@
         data.isPirate ? Number(data.currentPayout?.escrow_pot ?? 0) : null
     );
 
+    let metrics = $derived.by(() => {
+        const list: AssetMetric[] = [
+            {
+                label: data.isPirate ? 'Stolen / share' : 'Daily Payout',
+                value: data.isPirate
+                    ? formatDoubloons(pirateEscrow ?? 0, 0)
+                    : data.latestPayout == null
+                      ? '—'
+                      : formatDoubloonRate(data.latestPayout, 0),
+                negative: !data.isPirate && (data.latestPayout ?? 0) < 0,
+                variant: 2
+            }
+        ];
+
+        const bleed = Number(data.currentPayout?.stolen_amount ?? 0);
+        if (bleed > 0) {
+            list.push({
+                label: 'Pirate Bleed / Day',
+                value: formatDoubloonRate(-bleed, 0),
+                negative: true,
+                variant: 4
+            });
+        }
+
+        return list;
+    });
+
     let asset = $derived({
-        id: data.faction.assetId ?? data.faction.id, // UUID from market_assets for TradeTerminal
+        id: data.faction.assetId ?? data.faction.id,
         game: 'eve' as const,
         name: data.faction.name,
         splashUrl: data.faction.splash,
         price: data.faction.price,
-        accentColor: data.faction.accentColor ?? FACTION_COLORS[Number(data.faction.id)] ?? '#d4af37'
+        accentColor: data.faction.accentColor ?? FACTION_COLORS[Number(data.faction.id)] ?? '#d4af37',
+        metrics
     });
 </script>
 
@@ -57,20 +83,6 @@
         </div>
     {/snippet}
 
-    {#snippet headerExtra()}
-        {#if Number(data.currentPayout?.stolen_amount ?? 0) > 0}
-            <div class="negative-coin">
-                <Doubloon
-                    value={formatDoubloonRate(-Number(data.currentPayout?.stolen_amount), 0)}
-                    label="Pirate bleed / day"
-                    size="sm"
-                    surface="parchment"
-                    variant={3}
-                />
-            </div>
-        {/if}
-    {/snippet}
-
     {#snippet belowTerminal()}
         <PirateCampaignHistory
             factionId={data.factionId}
@@ -79,3 +91,29 @@
         />
     {/snippet}
 </AssetDetailsTemplate>
+
+<style>
+    .crest-frame {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        padding: 8px;
+        box-sizing: border-box;
+        flex-shrink: 0;
+        background: radial-gradient(circle at 35% 30%, #24170c 0%, #0e0905 100%);
+        border: 3px solid var(--faction-accent, #7c4a03);
+        box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.7);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+    }
+
+    .faction-logo {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: contain;
+        display: block;
+    }
+</style>

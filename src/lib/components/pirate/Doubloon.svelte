@@ -178,7 +178,7 @@
         --coin-min-w: 84px;
         --coin-h: 60px;
         --coin-pad-x: 1.15rem;
-        --coin-font: 1.9rem;
+        --coin-font: 1.75rem;
         --rim-inset: 5px;
     }
 
@@ -311,7 +311,7 @@
     }
 
     /* Stamped / Debossed Number Emblem */
-    .emblem {
+   .emblem {
         position: relative;
         z-index: 2;
         display: flex;
@@ -322,10 +322,11 @@
         line-height: 1;
         white-space: nowrap;
         font-variant-numeric: lining-nums tabular-nums;
-        color: #422606;
+        color: #241203;
         text-shadow:
-            -0.75px 0.85px 0 rgba(255, 238, 178, 0.7),
-            0.7px -0.7px 0.45px rgba(24, 11, 1, 0.56);
+            0 1px 0 rgba(255, 240, 195, 0.72),
+            0 -0.75px 0.5px rgba(20, 8, 0, 0.45);
+        transform: translateY(-0.08em);
         user-select: none;
     }
 
@@ -358,12 +359,12 @@
     }
 
     .cell-sign {
-        width: 0.6em;
+        width: 0.42em;
     }
 
     .cell-comma,
     .cell-dot {
-        width: 0.20em;
+        width: 0.22em;
     }
 
     /* Preset 2 — slightly brighter, flatter upper-right shoulder */

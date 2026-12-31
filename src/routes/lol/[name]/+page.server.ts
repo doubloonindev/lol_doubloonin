@@ -174,7 +174,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
     const rawTopTeams = Array.isArray(champAgg.top_teams)
         ? (champAgg.top_teams as Record<string, any>[])
         : [];
-    let topTeams = rawTopTeams.slice(0, 3);
+    let topTeams = rawTopTeams.slice(0, 5);
     const teamNames = topTeams.map((t) => String(t.name ?? '')).filter(Boolean);
 
     if (teamNames.length > 0) {
@@ -235,7 +235,7 @@ export const load: PageServerLoad = async ({ params, locals: { supabase } }) => 
             losses: champRaw?.loss_count || 0,
             price: livePrice,
 
-            topPlayers: rawTopPlayers.slice(0, 3),
+            topPlayers: rawTopPlayers.slice(0, 5),
             topTeams
         },
 

@@ -46,6 +46,9 @@
                 {#each players as player, i}
                     {@const rId = formatRiotId(player.name)}
                     {@const profileUrl = getOpGgUrl(player.region, player.name)}
+                    {@const wins = Number(player.wins ?? 0)}
+                    {@const losses = Number(player.losses ?? 0)}
+                    {@const hasStats = wins + losses > 0}
 
                     <LedgerRow
                         href={profileUrl}
@@ -65,8 +68,25 @@
                             </div>
                         </div>
 
+                        {#if hasStats}
+                            <div class="player-stats">
+                                <span class="wl-record">
+                                    <span class="stat-win">{wins} wins</span>
+                                    <span class="stat-sep">-</span>
+                                    <span class="stat-loss">{losses} losses</span>
+                                </span>
+                                <span class="kda-totals">
+                                    {player.kills ?? 0} kills
+                                    <span class="stat-sep">/</span>
+                                    {player.deaths ?? 0} deaths
+                                    <span class="stat-sep">/</span>
+                                    {player.assists ?? 0} assists
+                                </span>
+                            </div>
+                        {/if}
+
                         <div class="points">
-                            {player.points} <span class="pts-label">pts</span>
+                            {player.points} <span class="pts-label">points</span>
                         </div>
                     </LedgerRow>
                 {/each}
@@ -427,6 +447,48 @@
         color: var(--row-gold);
         font-weight: 700;
         font-variant-numeric: tabular-nums;
+    }
+
+    .player-stats {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.1rem;
+        margin-right: 0.75rem;
+        font-family: 'EB Garamond', Georgia, serif;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+    }
+
+    .wl-record {
+        font-size: 0.98rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+
+    .stat-win {
+        color: #4ade80;
+    }
+
+    .stat-loss {
+        color: #fca5a5;
+    }
+
+    .stat-sep {
+        color: var(--row-muted);
+        opacity: 0.65;
+        margin: 0 2px;
+    }
+
+    .kda-totals {
+        font-size: 0.88rem;
+        color: var(--row-muted);
+    }
+
+    @media (max-width: 600px) {
+        .player-stats {
+            display: none;
+        }
     }
 
     .match-points {

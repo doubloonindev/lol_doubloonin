@@ -1,10 +1,11 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
     import { enhance } from "$app/forms";
     import Doubloon from "$lib/components/pirate/Doubloon.svelte";
     import Parchment from "$lib/components/pirate/Parchment.svelte";
     import PirateButton from "$lib/components/pirate/PirateButton.svelte";
-    import { formatDoubloonRate, formatDoubloons } from "$lib/utils/format";
-    import type { GameId } from "$lib/types/market";
+    import { formatDoubloons } from "$lib/utils/format";
+    import type { AssetMetric, GameId } from "$lib/types/market";
 
     let {
         assetId,
@@ -13,8 +14,8 @@
         userBalance = $bindable(),
         sharesOwned = $bindable(),
         avgBuyPrice = $bindable<number | null>(null),
-        payout = null,
-        payoutLabel = "Daily Payout",
+        metrics = [],
+        extraStatus,
         isLoggedIn,
         form,
     }: {
@@ -24,8 +25,8 @@
         userBalance: number;
         sharesOwned: number;
         avgBuyPrice?: number | null;
-        payout?: number | null;
-        payoutLabel?: string;
+        metrics?: AssetMetric[];
+        extraStatus?: Snippet;
         isLoggedIn: boolean;
         form: any;
     } = $props();
@@ -36,20 +37,12 @@
 
     let messageTimer: ReturnType<typeof setTimeout>;
 
-    let normalizedPayout = $derived.by(() => {
-        if (payout == null) return null;
-        const num = Number(payout);
-        return Math.abs(num) < 0.005 ? 0 : num;
-    });
-
-    let formattedPayout = $derived(
-        normalizedPayout === null ? "—" : formatDoubloonRate(normalizedPayout, 0)
-    );
-
-    let isNegativePayout = $derived(normalizedPayout !== null && normalizedPayout < 0);
-
     let showAvgPrice = $derived(
         isLoggedIn && sharesOwned > 0 && avgBuyPrice != null && Number(avgBuyPrice) > 0
+    );
+
+    let showStatusBox = $derived(
+        metrics.length > 0 || isLoggedIn || Boolean(extraStatus)
     );
 
     $effect(() => {
@@ -96,43 +89,56 @@
 
         <hr class="ink-divider" />
 
-        <div class="portfolio-status">
-            <div class="status-coin" class:negative-coin={isNegativePayout}>
-                <Doubloon
-                    value={formattedPayout}
-                    label={payoutLabel}
-                    size="sm"
-                    surface="parchment"
-                    variant={2}
-                />
-            </div>
-
-            {#if isLoggedIn}
-                <div class="status-divider" aria-hidden="true"></div>
-                <div class="status-coin">
-                    <Doubloon
-                        value={sharesOwned}
-                        label="Shares Held"
-                        size="sm"
-                        surface="parchment"
-                        variant={1}
-                    />
-                </div>
-
-                {#if showAvgPrice}
-                    <div class="status-divider" aria-hidden="true"></div>
-                    <div class="status-coin">
+        {#if showStatusBox}
+            <div class="portfolio-status">
+                {#each metrics as metric, i (metric.label)}
+                    {#if i > 0}
+                        <div class="status-divider" aria-hidden="true"></div>
+                    {/if}
+                    <div class="status-coin" class:negative-coin={metric.negative}>
                         <Doubloon
-                            value={formatDoubloons(Number(avgBuyPrice), 0)}
-                            label="Avg Price Paid"
-                            size="sm"
+                            value={metric.value}
+                            label={metric.label}
+                            size="md"
                             surface="parchment"
-                            variant={3}
+                            variant={metric.variant ?? ((((i + 1) % 4) + 1) as 1 | 2 | 3 | 4)}
                         />
                     </div>
+                {/each}
+
+                {#if isLoggedIn}
+                    {#if metrics.length > 0}
+                        <div class="status-divider" aria-hidden="true"></div>
+                    {/if}
+                    <div class="status-coin">
+                        <Doubloon
+                            value={sharesOwned}
+                            label="Shares Held"
+                            size="md"
+                            surface="parchment"
+                            variant={1}
+                        />
+                    </div>
+
+                    {#if showAvgPrice}
+                        <div class="status-divider" aria-hidden="true"></div>
+                        <div class="status-coin">
+                            <Doubloon
+                                value={formatDoubloons(Number(avgBuyPrice), 0)}
+                                label="Avg Price Paid"
+                                size="md"
+                                surface="parchment"
+                                variant={3}
+                            />
+                        </div>
+                    {/if}
                 {/if}
-            {/if}
-        </div>
+
+                {#if extraStatus}
+                    {@render extraStatus()}
+                {/if}
+            </div>
+        {/if}
 
         {#if !isLoggedIn}
             <div class="login-warning">
@@ -274,7 +280,7 @@
         align-items: center;
         flex-wrap: wrap;
         gap: 1.25rem;
-        padding: 0.9rem 1.25rem;
+        padding: 1.1rem 1.25rem;
         margin-bottom: 1.5rem;
         background: rgba(74, 42, 16, 0.09);
         border: 1.5px dashed rgba(74, 42, 16, 0.45);
@@ -289,18 +295,12 @@
 
     .status-divider {
         width: 1.5px;
-        height: 44px;
+        height: 56px;
         background: rgba(74, 42, 16, 0.28);
     }
 
-    .negative-coin :global(.emblem) {
-        color: #7a120d;
-    }
-
-    .trade-console :global(.doubloon) {
-        font-family: var(--font-numeral);
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
+   .negative-coin :global(.emblem) {
+        color: #6e0d09;
     }
 
     .login-warning {
