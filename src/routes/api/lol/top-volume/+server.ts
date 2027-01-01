@@ -34,7 +34,7 @@ function formatLeaderboardSection(rows: TopVolumeChampion[], emptyText: string):
     return rows
         .map((row, index) => {
             const displayName = formatAssetName(row.asset_name);
-            const champUrl = `https://doubloon.in/lol/champion/${encodeURIComponent(displayName)}`;
+            const champUrl = `https://doubloon.in/lol/${encodeURIComponent(displayName)}`;
             const totalVol = Number(row.total_volume_dbl ?? 0);
             const shares = Number(row.total_shares ?? 0);
             const trades = Number(row.trade_count ?? 0);

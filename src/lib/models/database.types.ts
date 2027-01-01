@@ -1046,6 +1046,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      get_public_pirate_profile: { Args: { p_username: string }; Returns: Json }
       get_user_dashboard_stats: { Args: { p_user_id: string }; Returns: Json }
       liquidate_abandoned_guests: {
         Args: Record<PropertyKey, never>

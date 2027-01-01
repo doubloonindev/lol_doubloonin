@@ -5,10 +5,20 @@
     import AssetIcon from "$lib/components/market/AssetIcon.svelte";
     import { getAssetHref } from "$lib/utils/assets";
 
-    let { portfolio }: { portfolio: any[] } = $props();
+    let {
+        portfolio,
+        title = "Your Positions",
+        pageSize = 10
+    }: {
+        portfolio: any[];
+        title?: string;
+        pageSize?: number;
+    } = $props();
 
     let sortKey = $state("totalValue");
     let sortDirection = $state(-1);
+    let loadedBatches = $state(1);
+    let sentinelEl = $state<HTMLDivElement | null>(null);
 
     function handleSort(key: string) {
         if (sortKey === key) {
@@ -17,6 +27,7 @@
             sortKey = key;
             sortDirection = -1;
         }
+        loadedBatches = 1;
     }
 
     let sortedPortfolio = $derived(
@@ -34,6 +45,26 @@
         })
     );
 
+    let visibleCount = $derived(loadedBatches * pageSize);
+    let visiblePortfolio = $derived(sortedPortfolio.slice(0, visibleCount));
+    let hasMore = $derived(visibleCount < sortedPortfolio.length);
+
+    $effect(() => {
+        if (!sentinelEl || !hasMore) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    loadedBatches += 1;
+                }
+            },
+            { rootMargin: "200px" }
+        );
+
+        observer.observe(sentinelEl);
+        return () => observer.disconnect();
+    });
+
     function formatInt(val: number): string {
         const num = Number(val ?? 0);
         const rounded = Math.round(num);
@@ -49,17 +80,17 @@
     }
 </script>
 
-<section class="portfolio-section" aria-label="Your Positions">
+<section class="portfolio-section" aria-label={title}>
     <Parchment padding="md" variant={2} class="holdings-parchment">
         {#if portfolio.length === 0}
             <div class="empty-state">
-                <h2>Your Positions</h2>
+                <h2>{title}</h2>
                 <p>Your cargo hold is empty.</p>
                 <a href="/" class="market-link">Browse the Market</a>
             </div>
         {:else}
             <div class="section-header">
-                <h2>Your Positions</h2>
+                <h2>{title}</h2>
                 <span class="position-count">
                     {portfolio.length} {portfolio.length === 1 ? "position" : "positions"}
                 </span>
@@ -123,7 +154,7 @@
                     </button>
                 </div>
 
-                {#each sortedPortfolio as item (item.id ?? item.alias)}
+                {#each visiblePortfolio as item (item.id ?? item.alias)}
                     <LedgerRow href={getAssetHref(item) ?? "/"} class="holding-row">
                         <div class="col-asset">
                             <AssetIcon
@@ -175,6 +206,18 @@
                         </div>
                     </LedgerRow>
                 {/each}
+
+                {#if hasMore}
+                    <div class="load-more-sentinel" bind:this={sentinelEl}>
+                        <button
+                            type="button"
+                            class="load-more-btn"
+                            onclick={() => (loadedBatches += 1)}
+                        >
+                            Show more ({sortedPortfolio.length - visiblePortfolio.length} remaining)
+                        </button>
+                    </div>
+                {/if}
             </div>
         {/if}
     </Parchment>
@@ -384,6 +427,31 @@
 
     .col-yield.negative-text :global(.emblem) {
         color: #7a120d;
+    }
+
+    .load-more-sentinel {
+        display: flex;
+        justify-content: center;
+        padding-top: 0.75rem;
+    }
+
+    .load-more-btn {
+        background: rgba(43, 24, 10, 0.9);
+        color: #f8ead2;
+        border: 1.5px solid rgba(212, 175, 55, 0.45);
+        border-radius: 8px;
+        padding: 0.55rem 1.25rem;
+        font-family: var(--font-cinzel);
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        cursor: pointer;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .load-more-btn:hover {
+        border-color: rgba(245, 208, 97, 0.85);
+        transform: translateY(-1px);
     }
 
     @media (max-width: 900px) {
