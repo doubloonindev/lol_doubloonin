@@ -45,7 +45,10 @@
                                 </td>
 
                                 <td class="col-trader">
-    <div class="trader-cell">
+    <a
+        href={`/pirate/${encodeURIComponent(entry.display_name)}`}
+        class="trader-cell trader-link"
+    >
         {#if entry.avatar_url}
             <img
                 src={entry.avatar_url}
@@ -64,7 +67,7 @@
         {#if isMe}
             <span class="you-tag">You</span>
         {/if}
-    </div>
+    </a>
 </td>
 
                                 <td class="col-streak">
@@ -294,6 +297,21 @@
         display: flex;
         align-items: center;
         gap: 0.65rem;
+    }
+
+    .trader-link {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .trader-link:hover .trader-name {
+        color: #7a120d;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+
+    .trader-link:hover .trader-avatar {
+        border-color: #8a5a08;
     }
 
     .trader-avatar {
